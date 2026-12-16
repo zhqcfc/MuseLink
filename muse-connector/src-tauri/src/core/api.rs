@@ -3408,6 +3408,7 @@ mod tests {
         std::fs::create_dir_all(&fixture).unwrap();
         std::fs::write(fixture.join("sample.txt"), "example").unwrap();
         let (access, error) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert!(error.is_none());
         e.state.attach_access(access.clone());
         let mut policy = AccessPolicy {
@@ -4007,6 +4008,7 @@ mod tests {
         profile.initialize_development().unwrap();
         let fixture = home.join("files");
         let (access, error) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert_eq!(error, None);
         e.state.attach_access(access.clone());
         let policy = AccessPolicy {
@@ -4116,6 +4118,7 @@ mod tests {
         profile.initialize_development().unwrap();
         let root = home.join("files");
         let (access, error) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert_eq!(error, None);
         e.state.attach_access(access.clone());
         let policy = AccessPolicy {
@@ -4179,6 +4182,7 @@ mod tests {
         profile.initialize_development().unwrap();
         let fixture = home.join("files");
         let (access, error) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert_eq!(error, None);
         e.state.attach_access(access.clone());
 
@@ -4632,6 +4636,7 @@ mod tests {
         let fixture = profile.home.join("files");
         std::fs::create_dir_all(&fixture).unwrap();
         let (access, error) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert!(error.is_none());
         e.state.attach_access(access.clone());
         let policy = AccessPolicy {
@@ -4878,6 +4883,7 @@ mod tests {
         std::fs::write(fixture.join("huge.bin"), &huge_blob).unwrap();
 
         let (access, error) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert!(error.is_none());
         e.state.attach_access(access.clone());
         let policy = AccessPolicy {
@@ -5135,6 +5141,7 @@ mod tests {
         std::fs::write(other.join("shared.txt"), "other-content").unwrap();
 
         let (access, error) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert!(error.is_none());
         e.state.attach_access(access.clone());
         let policy = AccessPolicy {
@@ -5425,6 +5432,7 @@ mod tests {
         };
         profile.initialize_development().unwrap();
         let (access, error) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert!(error.is_none());
         e.state.attach_access(access.clone());
         let policy = AccessPolicy {
@@ -5557,6 +5565,7 @@ mod tests {
             onboarding_qa: false,
         };
         let (access, err) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert!(err.is_none());
         let policy = AccessPolicy {
             mode: ScopeMode::Folders,

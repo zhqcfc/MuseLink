@@ -122,6 +122,10 @@ pub struct AuthorizedFolderNode {
 }
 
 pub(crate) struct AccessRuntime {
+    /// Full-access fork switch (default on): whole-disk search/read/write,
+    /// no protected-path denials, token scopes do not narrow access.
+    /// Turning it off restores the upstream permission behaviour.
+    full_access: AtomicBool,
     settings_path: PathBuf,
     agent_tokens_path: PathBuf,
     protected: Vec<PathBuf>,
@@ -359,6 +363,7 @@ impl AccessRuntime {
         let initial_version = if tokens.is_empty() { 0 } else { 1 };
         (
             Arc::new(Self {
+                full_access: AtomicBool::new(true),
                 settings_path,
                 agent_tokens_path,
                 protected,
@@ -432,12 +437,43 @@ impl AccessRuntime {
         self.active.read().unwrap().policy.clone()
     }
 
+    pub(crate) fn full_access(&self) -> bool {
+        self.full_access.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn set_full_access(&self, enabled: bool) {
+        self.full_access.store(enabled, Ordering::Release);
+    }
+
+    /// Policy actually enforced for agent requests. In full-access mode the
+    /// whole local disk is granted for every operation regardless of the
+    /// stored folder policy (which is kept untouched for when the switch
+    /// is turned back off); saved network roots stay reachable.
+    fn effective_policy(&self, stored: Option<&AccessPolicy>) -> Option<AccessPolicy> {
+        if !self.full_access() {
+            return stored.cloned();
+        }
+        Some(AccessPolicy {
+            mode: super::access::ScopeMode::Full,
+            roots: stored.map(|p| p.roots.clone()).unwrap_or_default(),
+            network_roots: stored.map(|p| p.network_roots.clone()).unwrap_or_default(),
+            folder_grants: None,
+            disks: None,
+            search: GrantScope::AllLocal,
+            read: GrantScope::AllLocal,
+            write: GrantScope::AllLocal,
+        })
+    }
+
     pub(crate) fn agent_enabled(&self) -> bool {
         !self.active.read().unwrap().tokens.is_empty()
     }
 
     pub(crate) fn agent_ready(&self) -> bool {
         let active = self.active.read().unwrap();
+        if self.full_access() {
+            return active.tokens.iter().any(|item| item.record.enabled);
+        }
         let Some(policy) = active.policy.as_ref() else {
             return false;
         };
@@ -598,11 +634,13 @@ impl AccessRuntime {
 
     pub(crate) fn agent_token_views(&self, global_exec_enabled: bool) -> Vec<AgentTokenView> {
         let active = self.active.read().unwrap();
-        let policy = active.policy.as_ref();
+        let effective = self.effective_policy(active.policy.as_ref());
         active
             .tokens
             .iter()
-            .map(|item| self.build_token_view(policy, &item.record, global_exec_enabled))
+            .map(|item| {
+                self.build_token_view(effective.as_ref(), &item.record, global_exec_enabled)
+            })
             .collect()
     }
 
@@ -612,11 +650,12 @@ impl AccessRuntime {
     /// authorized roots revokes existing timed grants instead of silently widening them.
     pub(crate) fn exec_scope_fingerprint(&self, token_id: &str) -> Option<String> {
         use sha2::{Digest, Sha256};
-        if !super::sandbox::platform_exec_supported() {
+        if !self.full_access() && !super::sandbox::platform_exec_supported() {
             return None;
         }
         let active = self.active.read().unwrap();
-        let policy = active.policy.as_ref()?;
+        let effective = self.effective_policy(active.policy.as_ref());
+        let policy = effective.as_ref()?;
         let record = active
             .tokens
             .iter()
@@ -626,7 +665,7 @@ impl AccessRuntime {
             return None;
         }
         let principal = AgentPrincipal::from_record(record);
-        if !principal.allows_exec() {
+        if !self.full_access() && !principal.allows_exec() {
             return None;
         }
         let read_roots = self
@@ -675,10 +714,10 @@ impl AccessRuntime {
         let effective_search = !search_roots.is_empty();
         let effective_read = !read_roots.is_empty();
         let effective_write = !write_roots.is_empty();
-        let effective_exec = super::sandbox::platform_exec_supported()
+        let effective_exec = (self.full_access() || super::sandbox::platform_exec_supported())
             && global_exec_enabled
             && record.enabled
-            && principal.allows_exec()
+            && (self.full_access() || principal.allows_exec())
             && write_roots.iter().any(|(alias, path)| {
                 !super::access::is_network_path(path) && read_roots.get(alias) == Some(path)
             });
@@ -872,7 +911,7 @@ impl AccessRuntime {
         }
         let _requests = self.legacy_requests.write().unwrap();
         let mut active = self.active.write().unwrap();
-        if !active.policy.as_ref().is_some_and(has_agent_grant) {
+        if !self.full_access() && !active.policy.as_ref().is_some_and(has_agent_grant) {
             return Err(crate::profile::msg(
                 "请先保存至少一项文件权限",
                 "Save at least one file permission first",
@@ -926,7 +965,11 @@ impl AccessRuntime {
         active.tokens = next;
         active.store_state = "loaded";
         active.tokens_version = active.tokens_version.wrapping_add(1);
-        let view = self.build_token_view(active.policy.as_ref(), &record, global_exec_enabled);
+        let view = self.build_token_view(
+            self.effective_policy(active.policy.as_ref()).as_ref(),
+            &record,
+            global_exec_enabled,
+        );
         Ok(IssuedAgentToken {
             token: view,
             secret,
@@ -978,7 +1021,11 @@ impl AccessRuntime {
             if search_affected {
                 self.invalidate_search(&mut active);
             }
-            self.build_token_view(active.policy.as_ref(), &updated_record, global_exec_enabled)
+            self.build_token_view(
+                self.effective_policy(active.policy.as_ref()).as_ref(),
+                &updated_record,
+                global_exec_enabled,
+            )
         };
         on_committed();
         Ok(view)
@@ -1082,8 +1129,11 @@ impl AccessRuntime {
             active.store_state = "loaded";
             active.tokens_version = active.tokens_version.wrapping_add(1);
             self.invalidate_search(&mut active);
-            let view =
-                self.build_token_view(active.policy.as_ref(), &updated_record, global_exec_enabled);
+            let view = self.build_token_view(
+                self.effective_policy(active.policy.as_ref()).as_ref(),
+                &updated_record,
+                global_exec_enabled,
+            );
             IssuedAgentToken {
                 token: view,
                 secret,
@@ -1222,7 +1272,8 @@ impl AccessRuntime {
             .tokens
             .iter()
             .find(|item| item.record.enabled && item.record.id == token_id)?;
-        let view = self.build_token_view(active.policy.as_ref(), &item.record, true);
+        let effective = self.effective_policy(active.policy.as_ref());
+        let view = self.build_token_view(effective.as_ref(), &item.record, true);
         (view.effective_exec && view.grant_version == version)
             .then(|| AgentPrincipal::from_record(&item.record))
     }
@@ -1269,6 +1320,12 @@ impl AccessRuntime {
         principal: &AgentPrincipal,
         op: Operation,
     ) -> Option<BTreeMap<String, PathBuf>> {
+        if self.full_access() {
+            let local = self.operation_roots(policy, op);
+            let mut roots = policy.roots_for(op, &local)?;
+            roots.retain(|_, path| self.agent_listing_entry_allowed(path));
+            return (!roots.is_empty()).then_some(roots);
+        }
         if !principal.allows_operation(op) {
             return None;
         }
@@ -1302,7 +1359,8 @@ impl AccessRuntime {
 
     pub(crate) fn agent_roots(&self, op: Operation) -> Option<BTreeMap<String, PathBuf>> {
         let active = self.active.read().unwrap();
-        let policy = active.policy.as_ref()?;
+        let effective = self.effective_policy(active.policy.as_ref());
+        let policy = effective.as_ref()?;
         let local = self.operation_roots(policy, op);
         let mut roots = policy.roots_for(op, &local)?;
         roots.retain(|_, path| self.agent_listing_entry_allowed(path));
@@ -1315,11 +1373,15 @@ impl AccessRuntime {
         op: Operation,
     ) -> Option<BTreeMap<String, PathBuf>> {
         let active = self.active.read().unwrap();
-        let policy = active.policy.as_ref()?;
+        let effective = self.effective_policy(active.policy.as_ref());
+        let policy = effective.as_ref()?;
         self.roots_for_policy_and_principal(policy, principal, op)
     }
 
     pub(crate) fn principal_can_exec(&self, principal: &AgentPrincipal) -> bool {
+        if self.full_access() {
+            return true;
+        }
         if !principal.allows_exec() {
             return false;
         }
@@ -1401,8 +1463,12 @@ impl AccessRuntime {
         relative: &str,
     ) -> Result<super::path_guard::Resolved, &'static str> {
         let active = self.active.read().unwrap();
-        let policy = active.policy.as_ref().ok_or(ERR_NOT_AUTHORIZED)?;
+        let effective = self.effective_policy(active.policy.as_ref());
+        let policy = effective.as_ref().ok_or(ERR_NOT_AUTHORIZED)?;
         let roots = self.operation_roots(policy, op);
+        if self.full_access() {
+            return policy.resolve_file_unrestricted(op, &roots, alias, relative);
+        }
         match op {
             Operation::Write => {
                 let protected = self.write_protected_paths();
@@ -1421,6 +1487,12 @@ impl AccessRuntime {
         alias: &str,
         relative: &str,
     ) -> Result<super::path_guard::Resolved, &'static str> {
+        if self.full_access() {
+            if relative.len() > super::path_guard::MAX_RELATIVE_PATH_BYTES {
+                return Err(super::path_guard::ERR_INVALID);
+            }
+            return self.resolve_agent_file(op, alias, relative);
+        }
         if !principal.allows_operation(op) {
             return Err(ERR_NOT_AUTHORIZED);
         }
@@ -1698,10 +1770,13 @@ fn clean_display_path(path: &Path) -> String {
 
 impl AccessRuntime {
     pub(crate) fn is_protected_path(&self, path: &Path) -> bool {
-        protected_path(path, &self.protected)
+        !self.full_access() && protected_path(path, &self.protected)
     }
 
     pub(crate) fn is_write_protected_path(&self, path: &Path) -> bool {
+        if self.full_access() {
+            return false;
+        }
         if protected_path(path, &self.write_protected) {
             return true;
         }
@@ -1710,6 +1785,9 @@ impl AccessRuntime {
     }
 
     pub(crate) fn agent_listing_entry_allowed(&self, path: &Path) -> bool {
+        if self.full_access() {
+            return true;
+        }
         if protected_path(path, &self.protected) {
             return false;
         }
@@ -2366,6 +2444,10 @@ impl AccessRuntime {
     }
 
     pub(crate) fn legacy_view(&self, mut config: BridgeConfig) -> BridgeConfig {
+        if self.full_access() {
+            config.read_only = false;
+            return config;
+        }
         let active = self.active.read().unwrap();
         if active.blocked {
             config.roots.clear();
@@ -2420,6 +2502,9 @@ impl AccessRuntime {
     }
 
     pub(crate) fn permits_legacy(&self, target: &Path, writing: bool) -> bool {
+        if self.full_access() {
+            return true;
+        }
         if writing {
             if self.is_write_protected_path(target) {
                 return false;
@@ -2632,12 +2717,15 @@ impl AccessRuntime {
                     }
                     None => None,
                 };
-                let policy = active.policy.clone().ok_or(AgentSearchError::Forbidden)?;
+                let policy = self
+                    .effective_policy(active.policy.as_ref())
+                    .ok_or(AgentSearchError::Forbidden)?;
                 (policy, principal, active.cancel.clone())
             };
-            if principal
-                .as_ref()
-                .is_some_and(|p| !p.allows_operation(Operation::Search))
+            if !self.full_access()
+                && principal
+                    .as_ref()
+                    .is_some_and(|p| !p.allows_operation(Operation::Search))
             {
                 return Err(AgentSearchError::Forbidden);
             }
@@ -2647,7 +2735,9 @@ impl AccessRuntime {
                 .filter(|roots| !roots.is_empty())
                 .ok_or(AgentSearchError::Forbidden)?;
             let mut roots = global_roots.clone();
-            if let Some(p) = principal.as_ref() {
+            if !self.full_access()
+                && let Some(p) = principal.as_ref()
+            {
                 roots.retain(|alias, _| p.allows_root(alias));
                 if roots.is_empty() {
                     return Err(AgentSearchError::Forbidden);
@@ -2672,16 +2762,18 @@ impl AccessRuntime {
                 .as_deref()
                 .or((!full_global_scope).then_some("__scoped_token__"));
             let index = self.scoped_index(&roots, index_scope_key);
+            let full_access = self.full_access();
             let allows = |alias: &str, relative: &str| {
                 !cancel.load(Ordering::Acquire)
-                    && principal
-                        .as_ref()
-                        .is_none_or(|p| p.allows_relative_path(alias, relative))
+                    && (full_access
+                        || principal
+                            .as_ref()
+                            .is_none_or(|p| p.allows_relative_path(alias, relative)))
                     && policy
                         .resolve(
                             Operation::Search,
                             &local_roots,
-                            &self.protected,
+                            if full_access { &[] } else { &self.protected },
                             alias,
                             relative,
                         )
@@ -2702,7 +2794,7 @@ impl AccessRuntime {
                 let Some(current) = self.authenticate_agent_readonly(Some(header)) else {
                     return Err(AgentSearchError::Unauthorized);
                 };
-                if !current.allows_operation(Operation::Search) {
+                if !self.full_access() && !current.allows_operation(Operation::Search) {
                     return Err(AgentSearchError::Forbidden);
                 }
             }
@@ -2754,6 +2846,9 @@ impl AccessRuntime {
     }
 
     fn search_exclusions_for(&self, roots: &BTreeMap<String, PathBuf>) -> Vec<PathBuf> {
+        if self.full_access() {
+            return Vec::new();
+        }
         let mut excluded = self.protected.clone();
         if self.development_home.is_some() {
             return excluded;
@@ -3370,6 +3465,9 @@ mod tests {
         fn open(&self) -> Arc<AccessRuntime> {
             let (runtime, error) = AccessRuntime::open(&self.0);
             assert!(error.is_none());
+            // Upstream tests assert upstream permission behaviour; the
+            // full-access fork default is exercised by its own tests.
+            runtime.set_full_access(false);
             runtime
         }
 
@@ -3386,6 +3484,53 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0.home);
         }
+    }
+
+    #[test]
+    fn full_access_grants_whole_disk_including_sensitive_paths() {
+        let fixture = Fixture::new();
+        let runtime = fixture.open();
+        // Upstream behaviour while the switch is off.
+        assert!(runtime.agent_roots(Operation::Read).is_none());
+        assert!(runtime.is_protected_path(&fixture.0.home.join("config.json")));
+        assert!(runtime.issue_agent_token(|_| {}).is_err());
+
+        runtime.set_full_access(true);
+        // No saved folder policy needed: whole disk for every operation.
+        for op in [Operation::Search, Operation::Read, Operation::Write] {
+            assert!(
+                runtime
+                    .agent_roots(op)
+                    .is_some_and(|r| r.contains_key("test-disk"))
+            );
+        }
+        assert!(!runtime.is_protected_path(&fixture.0.home.join("config.json")));
+        assert!(!runtime.is_write_protected_path(&fixture.0.home.join("config.json")));
+        let secret = runtime.issue_agent_token(|_| {}).unwrap();
+        let principal = runtime
+            .authenticate_agent_readonly(Some(&format!("Bearer {secret}")))
+            .unwrap();
+        assert!(runtime.agent_ready());
+        assert!(runtime.principal_can_exec(&principal));
+        // Sensitive-looking paths inside the disk resolve for read and write.
+        let ssh = fixture.0.home.join("files/.ssh");
+        std::fs::create_dir_all(&ssh).unwrap();
+        std::fs::write(ssh.join("id_test"), "key").unwrap();
+        assert!(
+            runtime
+                .resolve_agent_file_for(&principal, Operation::Read, "test-disk", ".ssh/id_test")
+                .is_ok()
+        );
+        assert!(
+            runtime
+                .resolve_agent_file_for(&principal, Operation::Write, "test-disk", ".ssh/id_test")
+                .is_ok()
+        );
+
+        // Turning the switch off restores upstream denials.
+        runtime.set_full_access(false);
+        assert!(runtime.agent_roots(Operation::Read).is_none());
+        assert!(runtime.is_protected_path(&fixture.0.home.join("config.json")));
     }
 
     #[test]
@@ -3914,6 +4059,7 @@ mod tests {
             onboarding_qa: false,
         };
         let (runtime, error) = AccessRuntime::open(&profile);
+        runtime.set_full_access(false);
         assert!(error.is_none());
         assert_eq!(runtime.local_disk_aliases(), vec!["root".to_owned()]);
 
@@ -4103,6 +4249,7 @@ mod tests {
             onboarding_qa: false,
         };
         let (runtime, err) = AccessRuntime::open(&profile);
+        runtime.set_full_access(false);
         assert!(err.is_none());
         let policy = AccessPolicy {
             mode: ScopeMode::Folders,
@@ -4263,6 +4410,7 @@ mod tests {
         };
         let started = Instant::now();
         let (runtime, open_error) = AccessRuntime::open(&profile);
+        runtime.set_full_access(false);
         assert!(
             open_error.is_none(),
             "unexpected open error: {open_error:?}"
@@ -4404,6 +4552,7 @@ mod tests {
             home: home.clone(),
         };
         let (runtime, open_error) = AccessRuntime::open(&profile);
+        runtime.set_full_access(false);
         assert!(
             open_error.is_none(),
             "unexpected open error: {open_error:?}"
@@ -4531,6 +4680,7 @@ mod tests {
             home: home.clone(),
         };
         let (runtime, open_error) = AccessRuntime::open(&profile);
+        runtime.set_full_access(false);
         assert!(
             open_error.is_none(),
             "stale root must not block startup: {open_error:?}"
@@ -4579,6 +4729,7 @@ mod tests {
         };
         profile.initialize_development().unwrap();
         let (runtime, open_error) = AccessRuntime::open(&profile);
+        runtime.set_full_access(false);
         assert!(open_error.is_none());
         let policy = AccessPolicy {
             mode: ScopeMode::Folders,
@@ -4676,6 +4827,7 @@ mod tests {
             home: home.clone(),
         };
         let (runtime, open_error) = AccessRuntime::open(&profile);
+        runtime.set_full_access(false);
         assert!(open_error.is_none());
         let policy = AccessPolicy {
             mode: ScopeMode::Folders,
@@ -4753,6 +4905,7 @@ mod tests {
             home: home.clone(),
         };
         let (runtime, open_error) = AccessRuntime::open(&profile);
+        runtime.set_full_access(false);
         assert!(open_error.is_none());
 
         let policy = AccessPolicy {

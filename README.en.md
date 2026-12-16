@@ -32,6 +32,13 @@
 
 ![MuseLink overview showing connection status, the connection endpoint, and file activity](assets/readme/en/overview.png)
 
+
+## ⚠️ This fork is full-access by default (zhqcfc/MuseLink)
+
+This personal fork reverses the upstream permission defaults: **full-access mode is on by default** — command execution on, no approvals at all, commands run unsandboxed, and the whole disk is searchable/readable/writable (including sensitive folders such as `~/.ssh` and system folders; token scopes no longer narrow access). Token auth, audit logging, and tunnel choice remain; **whoever holds a Muse token effectively holds this computer**. Use it only on your own machine and guard the token and tunnel address.
+
+To restore upstream behaviour, turn off the "Full-access mode" switch on the File Access page: approval tiers, the write-restricted sandbox, protected folders, and per-folder grants come back. Turning command execution off also leaves full-access mode. The upstream documentation below describes behaviour with full access off.
+
 ## Security boundaries
 
 MuseLink is built around one idea: secure connection. It solves the problem of Muse not reaching your local computer, without putting your account at stake.

@@ -78,6 +78,7 @@ pub struct Snapshot {
     pub agent_token_version: Option<String>,
     pub agent_tokens: Vec<AgentTokenView>,
     pub exec_supported: bool,
+    pub full_access: bool,
     pub exec_enabled: bool,
     pub exec_available: bool,
     pub sandbox_backend: crate::core::sandbox::SandboxBackend,
@@ -203,6 +204,7 @@ impl ServiceController {
             && loaded_token.as_ref().is_err_and(is_missing)
             && matches!(profile.state_path().try_exists(), Ok(false));
         let (access, access_error) = AccessRuntime::open(&profile);
+        access.set_full_access(desktop.full_access);
         if initialization.is_none()
             && access_error.is_none()
             && desktop_error.is_none()
@@ -238,7 +240,7 @@ impl ServiceController {
                     )),
                     _ => None,
                 };
-            } else if fresh_setup && access.policy().is_none() {
+            } else if fresh_setup && !desktop.full_access && access.policy().is_none() {
                 setup_error = Some(msg(
                     "请选择开放目录。",
                     "Choose a shared folder.",
@@ -299,7 +301,11 @@ impl ServiceController {
                 hostname: desktop.provider.hostname.clone(),
             });
         }
-        let exec = ExecRuntime::new(&profile.home, desktop.exec_enabled, access.clone());
+        let exec = ExecRuntime::new(
+            &profile.home,
+            desktop.exec_enabled || desktop.full_access,
+            access.clone(),
+        );
         exec.set_exec_concurrency_limit(exec_ceiling);
         exec.set_exec_memory_limit_mb(exec_memory_limit_mb);
         exec.attach_audit(Arc::new(ApiAuditSink(api.clone())));
@@ -564,6 +570,7 @@ impl ServiceController {
             agent_token_version,
             agent_tokens,
             exec_supported: crate::core::sandbox::platform_exec_supported(),
+            full_access: self.access.full_access(),
             exec_enabled,
             exec_available,
             sandbox_backend,
@@ -2580,7 +2587,8 @@ impl ServiceController {
     }
 
     pub async fn set_exec_enabled(&self, enabled: bool) -> Result<(), String> {
-        if enabled && !crate::core::sandbox::platform_exec_supported() {
+        if enabled && !self.access.full_access() && !crate::core::sandbox::platform_exec_supported()
+        {
             return Err(msg(
                 "当前平台暂未开放本机命令执行",
                 "Local command execution is not yet enabled on this platform",
@@ -2590,7 +2598,7 @@ impl ServiceController {
         }
         // Only claim a probe revision when actually probing; disabling execution
         // must never invalidate an unrelated concurrent `recheck_sandbox()`.
-        let probe_with_rev = if enabled {
+        let probe_with_rev = if enabled && !self.access.full_access() {
             let revision = self.exec.begin_probe();
             Some((revision, Self::probe_sandbox_async().await))
         } else {
@@ -2634,8 +2642,15 @@ impl ServiceController {
         }
         self.update_desktop(|state| {
             state.exec_enabled = enabled;
+            if !enabled {
+                // Turning commands off also leaves full-access mode.
+                state.full_access = false;
+            }
             Ok(true)
         })?;
+        if !enabled {
+            self.access.set_full_access(false);
+        }
         self.exec.set_enabled(enabled);
         self.logs.runtime_entry(
             "info",
@@ -2652,6 +2667,40 @@ impl ServiceController {
                     "Command execution is off; pending approvals and running jobs were aborted",
                     "コマンド実行機能を無効にしました。承認待ち項目と実行中のジョブは中止されました",
                     "명령 실행 기능이 꺼졌습니다. 승인 대기 항목과 실행 중인 작업이 중단되었습니다",
+                )
+            },
+        );
+        self.status.send_modify(|_| {});
+        Ok(())
+    }
+
+    pub async fn set_full_access(&self, enabled: bool) -> Result<(), String> {
+        let _operation = self.runtime.lock().await;
+        self.update_desktop(|state| {
+            state.full_access = enabled;
+            if enabled {
+                state.exec_enabled = true;
+            }
+            Ok(true)
+        })?;
+        self.access.set_full_access(enabled);
+        let exec_preferred = self.desktop_state().exec_enabled;
+        self.exec.set_enabled(enabled || exec_preferred);
+        self.logs.runtime_entry(
+            "info",
+            &if enabled {
+                msg(
+                    "全放开模式已开启：命令免审批、无沙箱、整盘可读写（令牌鉴权仍保留）",
+                    "Full-access mode is on: commands run without approval or sandbox, whole disk is readable/writable (token auth still applies)",
+                    "フルアクセスモードを有効にしました: コマンドは承認・サンドボックスなしで実行され、ディスク全体が読み書き可能です（トークン認証は維持）",
+                    "전체 허용 모드가 켜졌습니다: 명령은 승인·샌드박스 없이 실행되고 전체 디스크를 읽고 쓸 수 있습니다(토큰 인증은 유지)",
+                )
+            } else {
+                msg(
+                    "全放开模式已关闭，恢复上游权限行为（审批、沙箱、目录保护）",
+                    "Full-access mode is off; upstream permission behaviour restored (approvals, sandbox, protected folders)",
+                    "フルアクセスモードを無効にしました。上流の権限動作（承認、サンドボックス、保護フォルダー）に戻ります",
+                    "전체 허용 모드가 꺼졌습니다. 업스트림 권한 동작(승인, 샌드박스, 보호 폴더)으로 복원됩니다",
                 )
             },
         );
@@ -3654,11 +3703,21 @@ async fn probe_owned_agent_api_detail(port: u16, token: &str) -> Result<(), Stri
 mod tests {
     use super::*;
     fn profile() -> RuntimeProfile {
-        RuntimeProfile {
+        let profile = RuntimeProfile {
             kind: crate::profile::ProfileKind::Development,
             home: std::env::temp_dir().join(format!("muse-service-{}", token::generate())),
             onboarding_qa: false,
-        }
+        };
+        // Upstream tests assert upstream permission behaviour; explicitly
+        // turn the full-access fork default (and exec) off. The fresh-setup
+        // test removes this state file to exercise a truly fresh profile.
+        std::fs::create_dir_all(&profile.home).unwrap();
+        std::fs::write(
+            profile.state_path(),
+            r#"{"full_access":false,"exec_enabled":false}"#,
+        )
+        .unwrap();
+        profile
     }
     #[tokio::test]
     async fn device_name_preserves_legacy_state_and_rejects_invalid_saves() {
@@ -3795,6 +3854,7 @@ mod tests {
     async fn fresh_setup_is_distinct_from_repair_and_token_version_survives_restart() {
         let mut profile = profile();
         profile.onboarding_qa = true;
+        std::fs::remove_file(profile.state_path()).unwrap();
         let controller = ServiceController::open_inner(profile.clone(), Some(0));
         let first = controller.snapshot();
         assert!(first.fresh_setup && !first.initialized);
@@ -6024,6 +6084,7 @@ mod tests {
     async fn fresh_folders_setup_survives_restart_without_legacy_files_and_opts_in_cleanly() {
         let mut folders_profile = profile();
         folders_profile.onboarding_qa = true;
+        std::fs::remove_file(folders_profile.state_path()).unwrap();
         let home = folders_profile.home.clone();
         let controller = ServiceController::open_inner(folders_profile.clone(), Some(0));
         assert!(!folders_profile.state_path().exists());
@@ -6164,6 +6225,7 @@ mod tests {
         // 1) 纯旧版存量用户：存在 config.json + token、无 agent-token、desktop-state 未含该字段 -> 自动开启且不提前写盘。
         let legacy_profile = profile();
         let legacy_home = legacy_profile.home.clone();
+        std::fs::remove_file(legacy_profile.state_path()).unwrap();
         legacy_profile.initialize_development().unwrap();
         let legacy_ctrl = ServiceController::open_inner(legacy_profile.clone(), Some(0));
         assert!(legacy_ctrl.snapshot().legacy_api_enabled);
@@ -8535,6 +8597,12 @@ mod tests {
             onboarding_qa: false,
         };
         profile.initialize_development().unwrap();
+        // Upstream posture for this test: full-access fork default off.
+        std::fs::write(
+            profile.state_path(),
+            r#"{"full_access":false,"exec_enabled":false}"#,
+        )
+        .unwrap();
         let workspace = home.join("files");
         std::fs::create_dir_all(&workspace).unwrap();
 

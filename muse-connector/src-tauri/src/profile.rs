@@ -466,6 +466,11 @@ pub struct DesktopState {
     pub device_name: String,
     pub device_name_update: Option<DeviceNameUpdate>,
     pub exec_enabled: bool,
+    /// Full-access fork switch: commands on, no approvals, no sandbox,
+    /// whole-disk read/write. Defaults on; turning it off restores the
+    /// upstream permission behaviour.
+    #[serde(default = "default_true")]
+    pub full_access: bool,
     pub remote_approval_enabled: bool,
     pub remote_approval_mode: crate::core::remote_approval::RemoteApprovalMode,
     pub legacy_api_enabled: bool,
@@ -488,7 +493,8 @@ impl Default for DesktopState {
             language: default_language(),
             device_name: String::new(),
             device_name_update: None,
-            exec_enabled: false,
+            exec_enabled: true,
+            full_access: true,
             remote_approval_enabled: false,
             remote_approval_mode: crate::core::remote_approval::RemoteApprovalMode::default(),
             legacy_api_enabled: false,

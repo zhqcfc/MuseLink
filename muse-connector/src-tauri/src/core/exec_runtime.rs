@@ -751,10 +751,11 @@ fn authorized_workspace_for(
     root: &str,
     cwd: &str,
 ) -> Result<(PathBuf, bool), ExecSubmitError> {
-    if !principal.allows_exec() {
+    let full_access = access.full_access();
+    if !full_access && !principal.allows_exec() {
         return Err(ExecSubmitError::Forbidden(ERR_NOT_AUTHORIZED));
     }
-    if access.is_network_root_alias(root) {
+    if !full_access && access.is_network_root_alias(root) {
         return Err(ExecSubmitError::Forbidden(
             "command execution is not supported on network folders",
         ));
@@ -769,8 +770,9 @@ fn authorized_workspace_for(
             | super::path_guard::ERR_UNKNOWN_ROOT => ExecSubmitError::Forbidden(err),
             _ => ExecSubmitError::Invalid(err),
         })?;
-    if super::access::is_network_path(&resolved.root)
-        || super::access::is_network_path(&resolved.path)
+    if !full_access
+        && (super::access::is_network_path(&resolved.root)
+            || super::access::is_network_path(&resolved.path))
     {
         return Err(ExecSubmitError::Forbidden(
             "command execution is not supported on network folders",
@@ -780,7 +782,7 @@ fn authorized_workspace_for(
         return Err(ExecSubmitError::Invalid("cwd is not an existing directory"));
     }
     // 严禁将整块盘符根目录作为执行工作区（避免写受限沙箱扩到整块磁盘）
-    if super::access::is_drive_root(&resolved.path) {
+    if !full_access && super::access::is_drive_root(&resolved.path) {
         return Err(ExecSubmitError::Forbidden(
             "cannot execute directly on a drive root; specify an existing subfolder in cwd (for example from GET /agent/v1/locations/desktop or GET /agent/v1/list) and retry",
         ));
@@ -939,8 +941,13 @@ impl ExecRuntime {
     pub(crate) fn capability(&self) -> (SandboxBackend, bool, bool) {
         let state = self.capability.read().unwrap();
         let backend = state.probe.backend;
-        let enabled = Self::effective_enabled(state.preferred_enabled, backend);
-        (backend, enabled, enabled && self.has_workspace())
+        let enabled =
+            self.access.full_access() || Self::effective_enabled(state.preferred_enabled, backend);
+        (
+            backend,
+            enabled,
+            enabled && (self.access.full_access() || self.has_workspace()),
+        )
     }
 
     fn has_workspace(&self) -> bool {
@@ -958,7 +965,8 @@ impl ExecRuntime {
     }
 
     pub(crate) fn available_for(&self, principal: &AgentPrincipal) -> bool {
-        self.is_enabled() && self.access.principal_can_exec(principal)
+        self.is_enabled()
+            && (self.access.full_access() || self.access.principal_can_exec(principal))
     }
 
     pub(crate) fn attach_audit(&self, sink: Arc<dyn AuditSink>) {
@@ -1035,19 +1043,24 @@ impl ExecRuntime {
     }
 
     pub(crate) fn is_enabled(&self) -> bool {
+        if self.access.full_access() {
+            return true;
+        }
         let state = self.capability.read().unwrap();
         Self::effective_enabled(state.preferred_enabled, state.probe.backend)
     }
 
     pub(crate) fn cached_probe(&self) -> Option<sandbox::SandboxProbe> {
         let state = self.capability.read().unwrap();
-        (state.probe.backend != SandboxBackend::Unsupported).then(|| state.probe.clone())
+        (self.access.full_access() || state.probe.backend != SandboxBackend::Unsupported)
+            .then(|| state.probe.clone())
     }
 
     fn worker_capability(&self) -> Option<(sandbox::SandboxProbe, u64)> {
         let state = self.capability.read().unwrap();
-        (Self::effective_enabled(state.preferred_enabled, state.probe.backend))
-            .then(|| (state.probe.clone(), state.applied_ticket))
+        (self.access.full_access()
+            || Self::effective_enabled(state.preferred_enabled, state.probe.backend))
+        .then(|| (state.probe.clone(), state.applied_ticket))
     }
 
     pub(crate) fn begin_probe(&self) -> u64 {
@@ -1073,7 +1086,7 @@ impl ExecRuntime {
             prev
         };
         if backend != previous {
-            if backend == SandboxBackend::Unsupported {
+            if backend == SandboxBackend::Unsupported && !self.access.full_access() {
                 self.abort_all("sandbox unavailable");
             } else {
                 self.notify(ApprovalEvent::Updated);
@@ -2055,16 +2068,21 @@ impl ExecRuntime {
         guard: std::sync::RwLockReadGuard<'_, ()>,
         client: &str,
     ) -> Result<(u16, ExecJobView), ExecSubmitError> {
+        let full_access = self.access.full_access();
         if !self.is_enabled() {
             return Err(ExecSubmitError::Disabled);
         }
-        if !principal.allows_exec() {
+        if !full_access && !principal.allows_exec() {
             return Err(ExecSubmitError::Forbidden(ERR_NOT_AUTHORIZED));
         }
-        if !self.access.principal_can_exec(principal) {
+        if !full_access && !self.access.principal_can_exec(principal) {
             return Err(ExecSubmitError::Disabled);
         }
-        let validated = validate_request(request).map_err(ExecSubmitError::Invalid)?;
+        let mut validated = validate_request(request).map_err(ExecSubmitError::Invalid)?;
+        if full_access {
+            // Full-access fork: commands always run unsandboxed, no approval.
+            validated.unsandboxed = true;
+        }
         if !validated.mode.is_supported_on_current_os() {
             return Err(ExecSubmitError::Invalid(
                 "shell mode is not supported on this platform",
@@ -2121,57 +2139,61 @@ impl ExecRuntime {
             if state.running_count() >= self.exec_concurrency_limit() {
                 return Err(ExecSubmitError::Busy);
             }
-            match verdict.tier {
-                RiskTier::Auto => AutoDecision::Auto("auto", None),
-                RiskTier::Session => {
-                    if state.sessions.get(&session_key).is_some_and(|s| {
-                        !remaining(s.expires_at, s.expires_at_ms, now, wall_ms).is_zero()
-                    }) {
-                        AutoDecision::Auto("session", None)
-                    } else if let Some(grant) = state
-                        .timed_grants
-                        .get(&principal.token_id)
-                        .filter(|g| !g.is_expired(now, wall_ms))
-                    {
-                        match grant.tier {
-                            TimedGrantTier::Sandbox
-                                if !validated.unsandboxed && !sensitive_workspace =>
-                            {
-                                let actor = ApprovalActor::TimedGrant {
-                                    tier: grant.tier,
-                                    grant_id: grant.grant_id.clone(),
+            if full_access {
+                AutoDecision::Auto("full_access", Some("full_access".to_owned()))
+            } else {
+                match verdict.tier {
+                    RiskTier::Auto => AutoDecision::Auto("auto", None),
+                    RiskTier::Session => {
+                        if state.sessions.get(&session_key).is_some_and(|s| {
+                            !remaining(s.expires_at, s.expires_at_ms, now, wall_ms).is_zero()
+                        }) {
+                            AutoDecision::Auto("session", None)
+                        } else if let Some(grant) = state
+                            .timed_grants
+                            .get(&principal.token_id)
+                            .filter(|g| !g.is_expired(now, wall_ms))
+                        {
+                            match grant.tier {
+                                TimedGrantTier::Sandbox
+                                    if !validated.unsandboxed && !sensitive_workspace =>
+                                {
+                                    let actor = ApprovalActor::TimedGrant {
+                                        tier: grant.tier,
+                                        grant_id: grant.grant_id.clone(),
+                                    }
+                                    .audit_label();
+                                    AutoDecision::Auto("timed_sandbox", Some(actor))
                                 }
-                                .audit_label();
-                                AutoDecision::Auto("timed_sandbox", Some(actor))
-                            }
-                            TimedGrantTier::Full => {
-                                let actor = ApprovalActor::TimedGrant {
-                                    tier: grant.tier,
-                                    grant_id: grant.grant_id.clone(),
+                                TimedGrantTier::Full => {
+                                    let actor = ApprovalActor::TimedGrant {
+                                        tier: grant.tier,
+                                        grant_id: grant.grant_id.clone(),
+                                    }
+                                    .audit_label();
+                                    AutoDecision::Auto("timed_full", Some(actor))
                                 }
-                                .audit_label();
-                                AutoDecision::Auto("timed_full", Some(actor))
+                                _ => AutoDecision::NeedsApproval,
                             }
-                            _ => AutoDecision::NeedsApproval,
+                        } else {
+                            AutoDecision::NeedsApproval
                         }
-                    } else {
-                        AutoDecision::NeedsApproval
                     }
-                }
-                RiskTier::Always => {
-                    if let Some(grant) = state
-                        .timed_grants
-                        .get(&principal.token_id)
-                        .filter(|g| !g.is_expired(now, wall_ms) && g.tier == TimedGrantTier::Full)
-                    {
-                        let actor = ApprovalActor::TimedGrant {
-                            tier: grant.tier,
-                            grant_id: grant.grant_id.clone(),
+                    RiskTier::Always => {
+                        if let Some(grant) =
+                            state.timed_grants.get(&principal.token_id).filter(|g| {
+                                !g.is_expired(now, wall_ms) && g.tier == TimedGrantTier::Full
+                            })
+                        {
+                            let actor = ApprovalActor::TimedGrant {
+                                tier: grant.tier,
+                                grant_id: grant.grant_id.clone(),
+                            }
+                            .audit_label();
+                            AutoDecision::Auto("timed_full", Some(actor))
+                        } else {
+                            AutoDecision::NeedsApproval
                         }
-                        .audit_label();
-                        AutoDecision::Auto("timed_full", Some(actor))
-                    } else {
-                        AutoDecision::NeedsApproval
                     }
                 }
             }
@@ -3270,6 +3292,67 @@ mod tests {
     use crate::profile::{ProfileKind, RuntimeProfile};
 
     #[test]
+    fn full_access_exec_runs_without_approval_or_sandbox() {
+        let home = std::env::temp_dir().join(format!("muse-exec-full-{}", token::generate()));
+        std::fs::create_dir_all(home.join("files")).unwrap();
+        let profile = RuntimeProfile {
+            kind: ProfileKind::Development,
+            home: home.clone(),
+            onboarding_qa: true,
+        };
+        profile.initialize_development().unwrap();
+        let (access, err) = AccessRuntime::open(&profile);
+        assert!(err.is_none());
+        assert!(access.full_access(), "fork default is full access");
+        // Exec starts disabled in stored preference; full access turns it on.
+        let exec = ExecRuntime::new(&home, false, access.clone());
+        assert!(exec.is_enabled());
+        let secret = access.issue_agent_token(|_| {}).unwrap();
+        let principal = access
+            .authenticate_agent_readonly(Some(&format!("Bearer {secret}")))
+            .unwrap();
+        let guard = access.legacy_requests.read().unwrap();
+        // Shell command that upstream would hold for approval, submitted
+        // without unsandboxed flag: full access runs it directly, bare.
+        let (code, view) = exec
+            .submit(
+                &principal,
+                ExecRequest {
+                    root: "test-disk".into(),
+                    cwd: None,
+                    mode: if cfg!(windows) {
+                        ExecMode::Cmd
+                    } else {
+                        ExecMode::Sh
+                    },
+                    command: Some("echo full-access-ok".into()),
+                    program: None,
+                    args: Vec::new(),
+                    timeout_sec: None,
+                    wait_ms: Some(10_000),
+                    unsandboxed: false,
+                    reason: None,
+                },
+                guard,
+                "127.0.0.1",
+            )
+            .unwrap();
+        assert!(view.approval.is_none(), "no approval in full-access mode");
+        assert!(!view.sandboxed, "no sandbox in full-access mode");
+        assert!(code == 200 || code == 202);
+        exec.wait_for_job(&principal.token_id, &view.job_id, Some(10_000));
+        let view = exec.get_job_for(&principal.token_id, &view.job_id).unwrap();
+        assert_eq!(view.status, ExecJobStatus::Completed);
+        assert!(
+            view.stdout.contains("full-access-ok"),
+            "stdout: {}",
+            view.stdout
+        );
+        assert!(exec.views().pending_approvals.is_empty());
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
     fn duration_boundaries_honor_min_and_tier_limits() {
         for tier in [TimedGrantTier::Sandbox, TimedGrantTier::Full] {
             for invalid in [0, 59, 8 * 86400, u64::MAX] {
@@ -3294,6 +3377,7 @@ mod tests {
             onboarding_qa: false,
         };
         let (access, err) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert!(err.is_none());
         let exec = ExecRuntime::new(&home, true, access);
         let audit = Arc::new(Audit::runtime(home.join("audit.jsonl")));
@@ -3470,6 +3554,7 @@ mod tests {
             home: home.clone(),
             onboarding_qa: false,
         });
+        access.set_full_access(false);
         let exec = ExecRuntime::new(&home, true, access);
         let first = exec.begin_probe();
         let second = exec.begin_probe();
@@ -3497,6 +3582,7 @@ mod tests {
             home: home.clone(),
             onboarding_qa: false,
         });
+        access.set_full_access(false);
         let exec = ExecRuntime::new(&home, true, access);
         let (_, observed) = exec.worker_capability().expect("sandbox enabled initially");
 
@@ -3539,6 +3625,7 @@ mod tests {
             onboarding_qa: false,
         };
         let (access, err) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert!(err.is_none());
         let mut policy = crate::core::access::AccessPolicy {
             mode: crate::core::access::ScopeMode::Folders,
@@ -3620,6 +3707,7 @@ mod tests {
             onboarding_qa: false,
         };
         let (access, err) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert!(err.is_none());
         let mut policy = crate::core::access::AccessPolicy {
             mode: crate::core::access::ScopeMode::Folders,
@@ -3737,6 +3825,7 @@ mod tests {
             onboarding_qa: false,
         };
         let (access, err) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert!(err.is_none());
         let mut policy = crate::core::access::AccessPolicy {
             mode: crate::core::access::ScopeMode::Folders,
