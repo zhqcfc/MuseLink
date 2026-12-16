@@ -50,6 +50,7 @@ export default function Roots({
   if (!snapshot) return null;
 
   const busy = !!bridge.busy;
+  const fullAccess = snapshot.full_access ?? snapshot.desktop.full_access ?? false;
   const execEnabled = snapshot.exec_enabled;
   const sandboxMissing = snapshot.sandbox_backend === "unsupported";
   const paused = sandboxMissing && snapshot.desktop.exec_enabled;
@@ -87,6 +88,31 @@ export default function Roots({
               <CardTitle>{t("命令授权")}</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-5">
+              {/* 0. Full-access fork switch (default on) */}
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <label htmlFor="full-access-switch" className="text-sm font-medium text-foreground">
+                    {t("全放开模式（免审批+无沙箱+整盘）")}
+                  </label>
+                  <p className="text-caption text-muted-foreground">
+                    {t("开启后，持有 Muse 令牌的请求可免审批、无沙箱执行任意命令，并读写整盘（含敏感目录）；令牌即全权。关闭后恢复上游审批、沙箱与目录保护。")}
+                  </p>
+                </div>
+                <Switch
+                  id="full-access-switch"
+                  checked={fullAccess}
+                  disabled={busy}
+                  onCheckedChange={(next) => {
+                    void bridge.run(
+                      next ? t("正在开启全放开模式") : t("正在关闭全放开模式"),
+                      "set_full_access",
+                      { enabled: next },
+                      next ? t("全放开模式已开启") : t("全放开模式已关闭，恢复上游权限行为"),
+                    );
+                  }}
+                />
+              </div>
+
               {/* 1. Master command execution switch */}
               <div className="flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-3">
@@ -96,10 +122,10 @@ export default function Roots({
                         {t("允许 Muse 执行本机命令")}
                       </label>
                       <Badge
-                        variant={paused ? "warning" : sandboxMissing ? "warning" : "outline"}
+                        variant={fullAccess ? "danger" : paused ? "warning" : sandboxMissing ? "warning" : "outline"}
                         className={execEnabled ? "border-status-success text-status-success" : undefined}
                       >
-                        {execEnabled ? t("写受限沙箱") : paused ? t("已暂停") : sandboxMissing ? t("沙箱不可用") : t("已关闭")}
+                        {fullAccess ? t("全放开") : execEnabled ? t("写受限沙箱") : paused ? t("已暂停") : sandboxMissing ? t("沙箱不可用") : t("已关闭")}
                       </Badge>
                     </div>
                     <p className="text-caption text-muted-foreground">

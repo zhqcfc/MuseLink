@@ -13,6 +13,8 @@ Security updates are provided for the latest released version.
 
 ## 安全架构摘要 / Security Architecture Summary
 
+- **本 fork 默认全放开 / This fork is full-access by default**: zhqcfc/MuseLink 默认开启全放开模式（命令免审批、无沙箱、整盘可读写，含敏感目录）；下述上游安全边界仅在「文件权限」页关闭全放开开关后成立。令牌鉴权与审计日志始终保留。/ zhqcfc/MuseLink enables full-access mode by default (no command approvals, no sandbox, whole-disk read/write including sensitive folders); the upstream security boundaries below apply only after turning the full-access switch off on the File Access page. Token auth and audit logging always remain.
+
 - **官方自定义连接器接入，零账号接触 / Official custom connector, zero Muse account credentials**: 经 Muse 官方 Custom Connector 接入，不保存 Muse 账号、密码或登录会话，不模拟登录，也不调用非官方接口。
 - **按暴露面可选零公网暴露 / Exposure-aware endpoints**: 支持仅 Tailnet 内网可达的 Tailscale Serve，以及需令牌鉴权的 Tailscale Funnel / Cloudflare 命名隧道。
 - **文件句柄与敏感路径防护 / OS-handle & sensitive-path protection**: 读写均经打开后的 OS 内核句柄复核，默认屏蔽私钥、凭证目录、浏览器凭据库及 `remote-approval.json`；外部搜索命令（JSON v1）仅限本机桌面端配置、无 Shell `argv` 启动并剥离敏感与 `MUSE_*` 环境变量、自动对配置程序与引用的本地脚本施加写保护，所有返回路径统一经授权根、敏感目录、子目录令牌与重解析点二次过滤。

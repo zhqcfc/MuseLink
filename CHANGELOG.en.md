@@ -6,6 +6,10 @@ This changelog tracks feature updates, security hardening, and bug fixes for Mus
 
 ## [Unreleased]
 
+### Changed
+- **This fork is full-access by default (no approval, no sandbox, whole disk)**: command execution on by default, no approvals at all, commands run unsandboxed, and the whole disk is searchable/readable/writable (including sensitive folders); token auth and audit logging remain. Holding a token means holding the computer.
+  - Added a default-on `full_access` master switch (turn it off on the File Access page to restore upstream approval tiers, the write-restricted sandbox, protected folders, and per-folder grants; turning command execution off also leaves full access). Gates in `AccessRuntime`/`ExecRuntime`/`sandbox::spawn_exec` all read this switch; upstream security code is kept.
+
 ## [v0.6.6] - 2026-12-15
 
 ### Added

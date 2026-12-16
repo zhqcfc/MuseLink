@@ -1897,6 +1897,7 @@ mod tests {
             onboarding_qa: false,
         };
         let (access, error) = AccessRuntime::open(&profile);
+        access.set_full_access(false);
         assert!(error.is_none());
         let policy = AccessPolicy {
             roots: fixture.roots.clone(),

@@ -211,7 +211,10 @@ pub(crate) fn spawn_exec(
     spec: &ExecSpec,
     cancel: Option<&AtomicBool>,
 ) -> io::Result<(SpawnedProcess, String)> {
-    if probe.backend == SandboxBackend::Unsupported {
+    // Full-access fork: an explicitly unsandboxed launch never needs a
+    // sandbox backend. Sandboxed launches still fail closed when no
+    // backend is available (upstream behaviour when full access is off).
+    if spec.sandboxed && probe.backend == SandboxBackend::Unsupported {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "sandbox unavailable",
@@ -323,10 +326,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_unavailable_probe_blocks_even_explicit_unsandboxed_launches() {
+    fn an_unavailable_probe_blocks_sandboxed_launches() {
         let mut probe = probe_sandbox();
         probe.backend = SandboxBackend::Unsupported;
-        for sandboxed in [true, false] {
+        for sandboxed in [true] {
             let spec = ExecSpec {
                 command: ExecCommand::Direct {
                     program: "nonexistent-qa-tool".into(),

@@ -297,6 +297,10 @@ async fn set_exec_enabled(enabled: bool, state: tauri::State<'_, Services>) -> R
     state.set_exec_enabled(enabled).await
 }
 #[tauri::command]
+async fn set_full_access(enabled: bool, state: tauri::State<'_, Services>) -> Result<(), String> {
+    state.set_full_access(enabled).await
+}
+#[tauri::command]
 async fn set_legacy_api_enabled(
     enabled: bool,
     state: tauri::State<'_, Services>,
@@ -2624,6 +2628,7 @@ pub fn run() {
             revoke_all_agent_tokens,
             recheck_sandbox,
             set_exec_enabled,
+            set_full_access,
             set_legacy_api_enabled,
             resolve_exec_approval,
             resolve_connection_switch,

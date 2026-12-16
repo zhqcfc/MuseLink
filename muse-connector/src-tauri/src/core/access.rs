@@ -446,22 +446,53 @@ impl AccessPolicy {
         alias: &str,
         relative: &str,
     ) -> Result<path_guard::Resolved, &'static str> {
+        self.resolve_file_inner(operation, local_roots, protected, alias, relative, false)
+    }
+
+    /// Full-access fork path: same root containment, but symlink/junction
+    /// ancestors are followed instead of rejected.
+    pub(crate) fn resolve_file_unrestricted(
+        &self,
+        operation: Operation,
+        local_roots: &BTreeMap<String, PathBuf>,
+        alias: &str,
+        relative: &str,
+    ) -> Result<path_guard::Resolved, &'static str> {
+        self.resolve_file_inner(operation, local_roots, &[], alias, relative, true)
+    }
+
+    fn resolve_file_inner(
+        &self,
+        operation: Operation,
+        local_roots: &BTreeMap<String, PathBuf>,
+        protected: &[PathBuf],
+        alias: &str,
+        relative: &str,
+        allow_reparse: bool,
+    ) -> Result<path_guard::Resolved, &'static str> {
         match self.grant(operation) {
             GrantScope::Folders => {
                 let root = self.roots.get(alias).ok_or(path_guard::ERR_UNKNOWN_ROOT)?;
                 if !self.permits_folder(alias, operation) {
                     return Err(ERR_NOT_AUTHORIZED);
                 }
-                check_target(&self.roots, root, protected, alias, relative)
+                check_target(&self.roots, root, protected, alias, relative, allow_reparse)
             }
             GrantScope::AllLocal if self.mode == ScopeMode::Full => {
                 if let Some(root) = local_roots.get(alias) {
                     if !self.permits_root(alias, operation) {
                         return Err(ERR_NOT_AUTHORIZED);
                     }
-                    check_target(local_roots, root, protected, alias, relative)
+                    check_target(local_roots, root, protected, alias, relative, allow_reparse)
                 } else if let Some(root) = self.network_roots.get(alias) {
-                    check_target(&self.network_roots, root, protected, alias, relative)
+                    check_target(
+                        &self.network_roots,
+                        root,
+                        protected,
+                        alias,
+                        relative,
+                        allow_reparse,
+                    )
                 } else {
                     Err(path_guard::ERR_UNKNOWN_ROOT)
                 }
@@ -651,6 +682,7 @@ fn check_target(
     protected: &[PathBuf],
     alias: &str,
     relative: &str,
+    allow_reparse: bool,
 ) -> Result<path_guard::Resolved, &'static str> {
     let mut resolved = path_guard::resolve(roots, alias, relative)?;
     let lexical = relative
@@ -663,12 +695,14 @@ fn check_target(
     if protected_path(&lexical, protected) || protected_path(&resolved.path, protected) {
         return Err(ERR_PROTECTED);
     }
-    if is_network_path(root) {
-        reject_network_target_reparse(root, &lexical)?;
-    } else {
-        reject_reparse_ancestors(&lexical)?;
+    if !allow_reparse {
+        if is_network_path(root) {
+            reject_network_target_reparse(root, &lexical)?;
+        } else {
+            reject_reparse_ancestors(&lexical)?;
+        }
     }
-    resolved.reject_reparse = true;
+    resolved.reject_reparse = !allow_reparse;
     Ok(resolved)
 }
 
