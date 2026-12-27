@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useLanguage } from "@/lib/i18n";
 import FileAccessPanel from "@/components/file-access-panel";
-import RemoteApprovalPanel from "@/components/remote-approval-panel";
 import { GrantTime } from "@/components/grant-time";
 import RevokeTimedGrantsDialog, { reportRevocation } from "@/components/revoke-timed-grants-dialog";
 import RunningJobsPopover from "@/components/running-jobs-popover";
@@ -24,7 +23,6 @@ export default function Roots({
   onAccessSaved,
   confirm,
   onManageTokens,
-  onOpenConnection,
 }: {
   bridge: BridgeModel;
   guided: boolean;
@@ -32,7 +30,6 @@ export default function Roots({
   onAccessSaved: () => void;
   confirm: (value: Confirmation) => void;
   onManageTokens: () => void;
-  onOpenConnection?: () => void;
 }) {
   const { t } = useLanguage();
   const [timedOpen, setTimedOpen] = useState(false);
@@ -281,14 +278,14 @@ export default function Roots({
                       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <label htmlFor="auto-exec-switch" className="text-sm font-medium text-foreground">
-                            {t("允许 Muse 自动执行")}
+                            {t("允许 Muse 自动执行命令")}
                           </label>
                           <Badge variant="outline" className="border-status-warning text-status-warning">
                             {t("无需审批")}
                           </Badge>
                         </div>
                         <p className="text-caption text-muted-foreground">
-                          {t("开启后，指定 Muse 可在限定时间内按档位完成命令执行，无需审批（到期自动收回）")}
+                          {t("开启后，指定 Muse 可在限定时间内按档位自动执行受控命令，无需审批（到期自动收回，不影响协作任务）")}
                         </p>
                       </div>
                       <Switch
@@ -308,7 +305,7 @@ export default function Roots({
 
                     {!hasActiveTimedGrants && !execAvailable ? (
                       <div className="rounded-md border border-status-warning/40 bg-transparent px-3 py-2 text-caption text-status-warning">
-                        {t("当前「文件权限」里还没有同时允许「读取」和「写入」的文件夹，命令执行暂不可用。请先在上方启用搜索、读取和写入权限。")}
+                        {t("当前还没有同时允许「读取」和「写入」的文件夹，命令执行暂不可用。请先在上方启用搜索、读取和写入权限。")}
                       </div>
                     ) : !hasActiveTimedGrants && !hasExecTokens ? (
                       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-status-warning/40 bg-transparent px-3 py-2.5">
@@ -396,14 +393,6 @@ export default function Roots({
               ) : null}
             </CardContent>
           </Card>
-
-          {/* 3. Cross-device remote approval console (independent card) */}
-          <RemoteApprovalPanel
-            bridge={bridge}
-            confirm={confirm}
-            execEnabled={execEnabled}
-            onOpenConnection={onOpenConnection ?? onManageTokens}
-          />
         </>
       ) : null}
 
