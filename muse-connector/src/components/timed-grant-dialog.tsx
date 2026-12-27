@@ -14,7 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { AppTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatTokenLabel } from "@/lib/agent-setup";
 import type { BridgeModel, TimedGrantTier } from "@/lib/use-bridge";
 
@@ -204,16 +204,18 @@ export default function TimedGrantDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90dvh] flex-col gap-4 overflow-hidden rounded-2xl border-border bg-card p-6 sm:max-w-[520px]">
+      <DialogContent className="flex max-h-[90dvh] max-w-xl flex-col gap-4 overflow-hidden rounded-2xl border-border bg-card p-6">
         <DialogHeader className="gap-1.5">
           <DialogTitle className="flex items-center gap-2 text-[17px] leading-6 font-bold text-foreground">
             <AlertTriangle className={isFull ? "size-[18px] shrink-0 text-status-error" : "size-[18px] shrink-0 text-status-warning"} />
             <span>{isFull ? t("要开启完全放行吗？") : t("要开启沙箱内限时免审批吗？")}</span>
           </DialogTitle>
           <div data-slot="grant-summary" className="flex min-w-0 items-center gap-1 text-caption leading-5 text-muted-foreground">
-            <span className="truncate font-medium text-foreground" title={selectedNames.join(", ")}>
-              {selectedNames[0] || t("请选择 Muse")}
-            </span>
+            <AppTooltip content={selectedNames.length > 0 ? selectedNames.join(", ") : undefined}>
+              <span className="truncate font-medium text-foreground">
+                {selectedNames[0] || t("请选择 Muse")}
+              </span>
+            </AppTooltip>
             {selectedNames.length > 1 ? (
               <span className="shrink-0 font-medium text-foreground">
                 {t("等 {0} 个 Muse", selectedNames.length)}

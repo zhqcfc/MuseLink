@@ -3,7 +3,7 @@
 
   const I18N = {
     "zh-CN": {
-      subtitle: "跨设备远程命令审批控制台",
+      subtitle: "跨设备远程审批控制台",
       hostPrefix: "被控电脑：",
       controllerPrefix: "主控方：",
       renamePrompt: "修改这台审批设备（当前浏览器）在被控电脑列表里的显示名称：",
@@ -17,21 +17,21 @@
       notifyOn: "提醒已开",
       logout: "退出并解绑",
       pairTitle: "配对审批设备",
-      pairDesc: "在目标受控电脑的 MuseLink「文件权限 → 远程审批」中生成一次性配对码并输入（3分钟有效）。",
+      pairDesc: "在目标受控电脑的 MuseLink「权限 → 远程审批」中生成一次性配对码并输入（3分钟有效）。",
       pairCodeLabel: "配对码",
       pairDeviceLabel: "本机设备名",
       pairSubmit: "验证并绑定此浏览器",
       pairNote: "安全提示：本页面与 Muse 令牌完全隔离，仅用于人工审批与紧急停用，Muse 无法访问或篡改。",
       pendingTitle: "待审批命令",
       pendingSub: "命中高风险或需会话确认的命令会实时推送到此处，先确认的一端立即生效。",
-      pendingEmpty: "暂无待审批命令，正在实时监听中。",
+      pendingEmpty: "暂无待审批命令或协作任务，正在实时监听中。",
       recentTitle: "最近命令执行",
       recentSub: "展示最近 30 条本机命令执行状态与审批来源（仅内存留存）。",
       recentEmpty: "暂无命令执行记录。",
       pagePrev: "上一页",
       pageNext: "下一页",
       pageSummary: "第 {0}/{1} 页 · 共 {2} 条",
-      timedTitle: "允许 Muse 自动执行",
+      timedTitle: "允许 Muse 自动执行命令",
       timedBadge: "无需审批",
       timedSub: "远程期间可为指定 Muse 令牌临时放宽审批（支持多令牌并发）。",
       timedEmpty: "当前未开启任何自动执行授权。",
@@ -167,6 +167,28 @@
       toastTokenDisabled: "已停用该 Muse 并中止其命令。",
       toastRevoked: "当前审批设备会话已被撤销，请重新配对。",
       notifyTitle: "MuseLink 待审批命令",
+      taskPendingTitle: "待确认协作任务",
+      taskPendingSub: "待确认的双向协作任务与反向交接需经确认后才会生效，先确认的一端立即生效。",
+      taskGoalLabel: "任务目标",
+      taskHandoffLabel: "反向交接",
+      taskBtnApprove: "同意接收",
+      taskBtnApproveSend: "同意发送",
+      taskWorkspaceCopy: "独立副本",
+      taskWorkspaceInplace: "原目录修改",
+      taskWorkspaceExternal: "外部工具管理",
+      taskPlanFirst: "先审方案",
+      taskCriteriaCount: "验收 {0} 条",
+      taskBoundaryCount: "边界 {0} 条",
+      taskNotifyTitle: "MuseLink 协作任务待确认",
+      taskToastApproved: "已放行该协作任务至本地任务箱。",
+      taskToastApprovedSend: "已确认发送该反向交接。",
+      taskToastDenied: "已拒绝该协作任务。",
+      handoffNoticeTitle: "等待 Muse 查收的反向交接",
+      handoffNoticeSub: "Muse 只有在对话中被提醒或正在等待时才会处理。如未在等待，请复制下面的提醒发到 Muse 的对话中。",
+      handoffNoticeText: "MuseLink 收到了反向交接{2}「{0}」（task_id: {1}）。请用 GET /agent/v1/agent-tasks/{1} 读取正文并处理，完成后用 POST /agent/v1/agent-tasks/{1}/muse-result 交回结果。",
+      handoffNoticeCopy: "复制提醒",
+      handoffNoticeCopied: "提醒已复制，可粘贴到 Muse 的对话中。",
+      handoffNoticeDismiss: "关闭",
       tags: {
         sensitive_path: "涉及敏感目录",
         unsandboxed: "跳出写受限沙箱",
@@ -203,7 +225,7 @@
       },
     },
     en: {
-      subtitle: "Cross-Device Remote Command Approval Console",
+      subtitle: "Cross-Device Remote Approval Console",
       hostPrefix: "Target PC: ",
       controllerPrefix: "Controller: ",
       renamePrompt: "Rename this approval device (shown in the target PC's device list):",
@@ -217,21 +239,21 @@
       notifyOn: "Alerts On",
       logout: "Sign Out & Unbind",
       pairTitle: "Pair Approval Device",
-      pairDesc: "Generate a one-time pairing code in MuseLink on the target PC (File Access → Remote Approval) and enter it below (valid for 3 minutes).",
+      pairDesc: "Generate a one-time pairing code in MuseLink on the target PC (Permissions → Remote Approval) and enter it below (valid for 3 minutes).",
       pairCodeLabel: "Pairing Code",
       pairDeviceLabel: "Device Name",
       pairSubmit: "Verify & Bind Browser",
       pairNote: "Security notice: This page is isolated from Muse tokens and can only approve commands or trigger emergency stops. Muse cannot access or tamper with it.",
       pendingTitle: "Pending Approvals",
       pendingSub: "Commands requiring confirmation appear here in real time. First decision takes effect immediately.",
-      pendingEmpty: "No pending approvals. Listening in real time.",
+      pendingEmpty: "No pending command or task approvals. Listening in real time.",
       recentTitle: "Recent Executions",
       recentSub: "Shows the last 30 local command executions and approval sources (memory-only).",
       recentEmpty: "No recent command executions.",
       pagePrev: "Prev",
       pageNext: "Next",
       pageSummary: "Page {0}/{1} · {2} total",
-      timedTitle: "Allow Muse Auto-Execution",
+      timedTitle: "Allow Muse Auto-Execute Commands",
       timedBadge: "No Approval",
       timedSub: "Temporarily relax approval for selected Muse tokens while remote (concurrent per token).",
       timedEmpty: "No active auto-execution grants.",
@@ -367,6 +389,28 @@
       toastTokenDisabled: "Muse disabled and running commands aborted.",
       toastRevoked: "This browser session was revoked. Please pair again.",
       notifyTitle: "MuseLink Command Approval Needed",
+      taskPendingTitle: "Pending Collaboration Tasks",
+      taskPendingSub: "Pending collaboration tasks and reverse handoffs take effect only after approval. First decision applies immediately.",
+      taskGoalLabel: "Task Goal",
+      taskHandoffLabel: "Reverse Handoff",
+      taskBtnApprove: "Accept",
+      taskBtnApproveSend: "Approve Send",
+      taskWorkspaceCopy: "Isolated Copy",
+      taskWorkspaceInplace: "Edit In Place",
+      taskWorkspaceExternal: "External Workspace",
+      taskPlanFirst: "Plan First",
+      taskCriteriaCount: "{0} criteria",
+      taskBoundaryCount: "{0} boundaries",
+      taskNotifyTitle: "MuseLink Task Confirmation Needed",
+      taskToastApproved: "Task approved into the local inbox.",
+      taskToastApprovedSend: "Reverse handoff approved for delivery.",
+      taskToastDenied: "Task denied.",
+      handoffNoticeTitle: "Reverse handoffs waiting for Muse",
+      handoffNoticeSub: "Muse only picks up a handoff when reminded in chat or while it is waiting for handoffs. If it is not waiting, copy this reminder into your chat with Muse.",
+      handoffNoticeText: "A reverse handoff{2} \"{0}\" (task_id: {1}) has arrived in MuseLink. Read it with GET /agent/v1/agent-tasks/{1}, do the work, and return the result with POST /agent/v1/agent-tasks/{1}/muse-result.",
+      handoffNoticeCopy: "Copy reminder",
+      handoffNoticeCopied: "Reminder copied. Paste it into your chat with Muse.",
+      handoffNoticeDismiss: "Close",
       tags: {
         sensitive_path: "Sensitive Path",
         unsandboxed: "Unsandboxed",
@@ -403,7 +447,7 @@
       },
     },
     ja: {
-      subtitle: "クロスデバイス遠隔コマンド承認コンソール",
+      subtitle: "クロスデバイス遠隔承認コンソール",
       hostPrefix: "対象 PC：",
       controllerPrefix: "操作端末：",
       renamePrompt: "この承認端末の表示名を変更（対象 PC の一覧に即時反映されます）：",
@@ -417,21 +461,21 @@
       notifyOn: "通知オン",
       logout: "終了して解除",
       pairTitle: "承認デバイスをペアリング",
-      pairDesc: "対象 PC の MuseLink「ファイル権限 → リモート承認」でワンタイムペアリングコードを生成して入力してください（3 分間有効）。",
+      pairDesc: "対象 PC の MuseLink「権限 → リモート承認」でワンタイムペアリングコードを生成して入力してください（3 分間有効）。",
       pairCodeLabel: "ペアリングコード",
       pairDeviceLabel: "この端末の名前",
       pairSubmit: "検証してこのブラウザをバインド",
       pairNote: "セキュリティ案内：この画面は Muse トークンと完全に分離されており、手動承認と緊急停止のみに使用されます。Muse からアクセスや改ざんはできません。",
       pendingTitle: "承認待ちコマンド",
       pendingSub: "高リスクやセッション確認が必要なコマンドがリアルタイムに表示されます。先に操作した側が即時反映されます。",
-      pendingEmpty: "承認待ちコマンドはありません。監視中です。",
+      pendingEmpty: "承認待ちのコマンドや連携タスクはありません。監視中です。",
       recentTitle: "最近のコマンド実行",
       recentSub: "直近 30 件の実行状態と承認元を表示します（メモリ内のみ保持）。",
       recentEmpty: "実行履歴はありません。",
       pagePrev: "前へ",
       pageNext: "次へ",
       pageSummary: "{0}/{1} ページ · 全 {2} 件",
-      timedTitle: "Muse 自動実行を許可",
+      timedTitle: "Muse のコマンド自動実行を許可",
       timedBadge: "承認不要",
       timedSub: "リモート操作中、指定した Muse トークンごとに一時的に承認を緩和できます（複数同時対応）。",
       timedEmpty: "現在有効な自動実行許可はありません。",
@@ -567,6 +611,28 @@
       toastTokenDisabled: "Muse を停止し実行中コマンドを中断しました。",
       toastRevoked: "このブラウザの承認セッションは取り消されました。",
       notifyTitle: "MuseLink コマンド承認が必要です",
+      taskPendingTitle: "確認待ちの連携タスク",
+      taskPendingSub: "確認待ちの連携タスクと逆引き継ぎは承認後に反映されます。先に処理した側が即座に有効になります。",
+      taskGoalLabel: "タスク目標",
+      taskHandoffLabel: "逆引き継ぎ",
+      taskBtnApprove: "受け入れる",
+      taskBtnApproveSend: "送信を承認",
+      taskWorkspaceCopy: "独立コピー",
+      taskWorkspaceInplace: "元ディレクトリ編集",
+      taskWorkspaceExternal: "外部ツール管理",
+      taskPlanFirst: "方針レビューあり",
+      taskCriteriaCount: "検収 {0} 件",
+      taskBoundaryCount: "境界 {0} 件",
+      taskNotifyTitle: "MuseLink 連携タスクの確認が必要です",
+      taskToastApproved: "連携タスクをローカル受信箱へ承認しました。",
+      taskToastApprovedSend: "この逆引き継ぎの送信を承認しました。",
+      taskToastDenied: "連携タスクを拒否しました。",
+      handoffNoticeTitle: "Muse の受領待ちの逆引き継ぎ",
+      handoffNoticeSub: "Muse は、会話で声をかけられたときか待ち受け中にだけ処理します。待ち受けていなければ、この一言をコピーして Muse との会話に送ってください。",
+      handoffNoticeText: "MuseLink に逆引き継ぎ{2}「{0}」（task_id: {1}）が届いています。GET /agent/v1/agent-tasks/{1} で本文を読んで対応し、終わったら POST /agent/v1/agent-tasks/{1}/muse-result で結果を返してください。",
+      handoffNoticeCopy: "一言をコピー",
+      handoffNoticeCopied: "一言をコピーしました。Muse との会話に貼り付けてください。",
+      handoffNoticeDismiss: "閉じる",
       tags: {
         sensitive_path: "機密ディレクトリ",
         unsandboxed: "非サンドボックス",
@@ -603,7 +669,7 @@
       },
     },
     ko: {
-      subtitle: "크로스 디바이스 원격 명령 승인 콘솔",
+      subtitle: "크로스 디바이스 원격 승인 콘솔",
       hostPrefix: "대상 PC: ",
       controllerPrefix: "제어 기기: ",
       renamePrompt: "이 승인 기기의 표시 이름을 변경합니다(대상 PC 목록에 즉시 반영됨):",
@@ -617,21 +683,21 @@
       notifyOn: "알림 켜짐",
       logout: "종료 및 해제",
       pairTitle: "승인 기기 페어링",
-      pairDesc: "대상 PC의 MuseLink「파일 권한 → 원격 승인」에서 일회용 페어링 코드를 생성해 입력하세요(3분 유효).",
+      pairDesc: "대상 PC의 MuseLink「권한 → 원격 승인」에서 일회용 페어링 코드를 생성해 입력하세요(3분 유효).",
       pairCodeLabel: "페어링 코드",
       pairDeviceLabel: "이 기기 이름",
       pairSubmit: "인증 및 브라우저 연결",
       pairNote: "보안 안내: 이 페이지는 Muse 토큰과 완전히 격리되어 수동 승인 및 긴급 중지에만 사용되며 Muse가 접근하거나 변조할 수 없습니다.",
       pendingTitle: "승인 대기 명령",
       pendingSub: "고위험 또는 세션 확인이 필요한 명령이 실시간으로 표시됩니다. 먼저 결정한 쪽이 즉시 적용됩니다.",
-      pendingEmpty: "승인 대기 중인 명령이 없습니다. 실시간 대기 중입니다.",
+      pendingEmpty: "승인 대기 중인 명령이나 협업 작업이 없습니다. 실시간 대기 중입니다.",
       recentTitle: "최근 명령 실행",
       recentSub: "최근 30건의 로컬 명령 실행 상태와 승인 출처를 표시합니다(메모리 전용).",
       recentEmpty: "최근 실행 기록이 없습니다.",
       pagePrev: "이전",
       pageNext: "다음",
       pageSummary: "{0}/{1} 페이지 · 총 {2}건",
-      timedTitle: "Muse 자동 실행 허용",
+      timedTitle: "Muse 명령 자동 실행 허용",
       timedBadge: "승인 불필요",
       timedSub: "원격 작업 중 지정한 Muse 토큰별로 승인을 일시 완화할 수 있습니다(다중 동시 지원).",
       timedEmpty: "활성화된 자동 실행 권한이 없습니다.",
@@ -767,6 +833,28 @@
       toastTokenDisabled: "Muse를 비활성화하고 명령을 중단했습니다.",
       toastRevoked: "이 브라우저의 승인 세션이 회수되었습니다. 다시 페어링하세요.",
       notifyTitle: "MuseLink 명령 승인 필요",
+      taskPendingTitle: "확인 대기 협업 작업",
+      taskPendingSub: "확인 대기 중인 협업 작업과 역방향 인계는 승인 후 반영됩니다. 먼저 결정한 쪽이 즉시 적용됩니다.",
+      taskGoalLabel: "작업 목표",
+      taskHandoffLabel: "역방향 인계",
+      taskBtnApprove: "수락",
+      taskBtnApproveSend: "전송 승인",
+      taskWorkspaceCopy: "독립 사본",
+      taskWorkspaceInplace: "원본 폴더 수정",
+      taskWorkspaceExternal: "외부 도구 관리",
+      taskPlanFirst: "계획 먼저 검토",
+      taskCriteriaCount: "검수 {0}개",
+      taskBoundaryCount: "경계 {0}개",
+      taskNotifyTitle: "MuseLink 협업 작업 확인 필요",
+      taskToastApproved: "협업 작업을 로컬 작업함에 승인했습니다.",
+      taskToastApprovedSend: "이 역방향 인계 전송을 승인했습니다.",
+      taskToastDenied: "협업 작업을 거부했습니다.",
+      handoffNoticeTitle: "Muse 수령 대기 중인 역방향 인계",
+      handoffNoticeSub: "Muse는 대화에서 알려 주거나 대기 중일 때만 처리합니다. 대기 중이 아니라면 아래 알림 문구를 복사해 Muse와의 대화에 보내 주세요.",
+      handoffNoticeText: "MuseLink에 역방향 인계{2} 「{0}」(task_id: {1})가 도착했습니다. GET /agent/v1/agent-tasks/{1}로 본문을 읽고 처리한 뒤, POST /agent/v1/agent-tasks/{1}/muse-result로 결과를 돌려주세요.",
+      handoffNoticeCopy: "알림 복사",
+      handoffNoticeCopied: "알림 문구를 복사했습니다. Muse와의 대화에 붙여 넣으세요.",
+      handoffNoticeDismiss: "닫기",
       tags: {
         sensitive_path: "민감 디렉터리",
         unsandboxed: "비샌드박스",
@@ -818,8 +906,92 @@
     return "en";
   }
 
+  const DISMISSED_HANDOFFS_STORAGE_KEY = "ml_approval_dismissed_handoffs";
   let lang = localStorage.getItem("ml_approval_lang") || detectBrowserLang();
   let appState = null;
+  const dismissedHandoffNotices = new Set();
+  let dismissedHandoffScope = "";
+  let lastHandoffNoticeSig = "";
+
+  function handoffDismissScope(state) {
+    if (!state || !state.authenticated) return "";
+    const deviceId = state.device && state.device.id ? String(state.device.id) : "";
+    const runId = state.run_id != null ? String(state.run_id) : "";
+    return `${deviceId}::${runId}`;
+  }
+
+  function clearDismissedHandoffNotices(clearStorage = true) {
+    dismissedHandoffNotices.clear();
+    dismissedHandoffScope = "";
+    lastHandoffNoticeSig = "";
+    if (clearStorage) {
+      try {
+        sessionStorage.removeItem(DISMISSED_HANDOFFS_STORAGE_KEY);
+      } catch (_) {}
+    }
+  }
+
+  function saveDismissedHandoffNotices() {
+    if (!dismissedHandoffScope) return;
+    try {
+      if (dismissedHandoffNotices.size === 0) {
+        sessionStorage.removeItem(DISMISSED_HANDOFFS_STORAGE_KEY);
+      } else {
+        sessionStorage.setItem(
+          DISMISSED_HANDOFFS_STORAGE_KEY,
+          JSON.stringify({
+            scope: dismissedHandoffScope,
+            ids: Array.from(dismissedHandoffNotices),
+          }),
+        );
+      }
+    } catch (_) {}
+  }
+
+  function syncDismissedHandoffNotices(next, activeHandoffIds) {
+    const nextScope = handoffDismissScope(next);
+    if (!nextScope) {
+      clearDismissedHandoffNotices(true);
+      return;
+    }
+    let changed = false;
+    if (dismissedHandoffScope !== nextScope) {
+      dismissedHandoffNotices.clear();
+      lastHandoffNoticeSig = "";
+      dismissedHandoffScope = nextScope;
+      try {
+        const raw = sessionStorage.getItem(DISMISSED_HANDOFFS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.scope === nextScope && Array.isArray(parsed.ids)) {
+            for (const id of parsed.ids) {
+              if (typeof id === "string" && activeHandoffIds.has(id)) {
+                dismissedHandoffNotices.add(id);
+              } else {
+                changed = true;
+              }
+            }
+          } else {
+            sessionStorage.removeItem(DISMISSED_HANDOFFS_STORAGE_KEY);
+          }
+        }
+      } catch (_) {
+        try {
+          sessionStorage.removeItem(DISMISSED_HANDOFFS_STORAGE_KEY);
+        } catch (_) {}
+      }
+    } else {
+      for (const id of Array.from(dismissedHandoffNotices)) {
+        if (!activeHandoffIds.has(id)) {
+          dismissedHandoffNotices.delete(id);
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      saveDismissedHandoffNotices();
+    }
+  }
   let timeAnchor = null;
   function serverTime() {
     return timeAnchor
@@ -856,6 +1028,7 @@
   let pollRunning = false;
   let alertsEnabled = localStorage.getItem("ml_approval_alerts") === "1";
   let knownPendingIds = new Set();
+  let knownTaskPendingIds = new Set();
   let toastTimer = null;
   const RECENT_PAGE_SIZE = 5;
   const SESSIONS_PAGE_SIZE = 5;
@@ -1070,6 +1243,19 @@
     }
   }
 
+  function notifyNewTaskPending(item) {
+    if (!alertsEnabled) return;
+    playBeep();
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        new Notification(t().taskNotifyTitle, {
+          body: `${item.token_label || "Muse"}: ${item.title}`,
+          tag: `task-${item.task_id}`,
+        });
+      } catch (_) {}
+    }
+  }
+
   async function apiPost(path, payload) {
     const generation = session;
     const resp = await fetch(path, {
@@ -1088,6 +1274,7 @@
       const err = new Error(data.error || `HTTP ${resp.status}`);
       err.code = data.error || `HTTP ${resp.status}`;
       err.status = resp.status;
+      err.data = data;
       throw err;
     }
     return data;
@@ -1114,6 +1301,8 @@
     $("pair-device-label").textContent = d.pairDeviceLabel;
     $("pair-submit-btn").textContent = d.pairSubmit;
     $("pair-security-note").textContent = d.pairNote;
+    $("task-pending-sub").textContent = d.taskPendingSub;
+    renderHandoffNotice();
     $("pending-sub").textContent = d.pendingSub;
     $("recent-title").textContent = d.recentTitle;
     $("recent-sub").textContent = d.recentSub;
@@ -1205,12 +1394,215 @@
     banner.append(info, killBtn);
   }
 
+  function formatTargetWorkerLabel(raw) {
+    if (!raw || typeof raw !== "string") return "";
+    switch (raw.toLowerCase()) {
+      case "claude":
+        return "Claude Code";
+      case "codex":
+        return "Codex";
+      case "antigravity":
+        return "Antigravity";
+      case "cursor":
+        return "Cursor";
+      case "omp":
+        return "omp";
+      case "opencode":
+        return "OpenCode";
+      case "windsurf":
+        return "Windsurf";
+      case "cline":
+        return "Cline";
+      default:
+        return "";
+    }
+  }
+
+  function renderPendingTasks() {
+    const d = t();
+    const list = (appState && appState.pending_task_approvals) || [];
+    const section = $("task-pending-section");
+    const container = $("task-pending-list");
+    const preservedPins = new Map();
+    let focusedTaskPinId = null;
+    container.querySelectorAll("input[data-task-pin-id]").forEach((input) => {
+      const tid = input.dataset.taskPinId;
+      if (tid && input.value) preservedPins.set(tid, input.value);
+      if (tid && document.activeElement === input) focusedTaskPinId = tid;
+    });
+    container.textContent = "";
+
+    if (list.length === 0) {
+      section.classList.add("hidden");
+      return;
+    }
+
+    section.classList.remove("hidden");
+    $("task-pending-title").textContent = `${d.taskPendingTitle}（${list.length}）`;
+    const nowMs = serverTime();
+
+    for (const item of list) {
+      const card = document.createElement("article");
+      card.className = "approval-card";
+
+      const metaRow = document.createElement("div");
+      metaRow.className = "approval-meta-row";
+
+      const metaLeft = document.createElement("div");
+      metaLeft.className = "approval-meta-left";
+
+      const isReverseHandoff = item.direction === "agent_to_muse";
+      const museCol = document.createElement("div");
+      museCol.className = "meta-col";
+      const museLbl = document.createElement("span");
+      museLbl.className = "meta-label";
+      museLbl.textContent = isReverseHandoff ? d.taskHandoffLabel : d.museLabel;
+      const museVal = document.createElement("span");
+      museVal.className = "meta-value";
+      if (isReverseHandoff) {
+        const fromLabel = (item.from && item.from.label) || "Agent";
+        const toLabel = (item.to && item.to.label) || item.token_label || "Muse";
+        museVal.textContent = `${fromLabel} → ${toLabel}`;
+      } else {
+        const targetLabel = formatTargetWorkerLabel(item.effective_target_worker || item.target_worker);
+        const originLabel = item.token_label || "Muse";
+        museVal.textContent = targetLabel ? `${originLabel} → ${targetLabel}` : originLabel;
+      }
+      museCol.append(museLbl, museVal);
+
+      const cwdCol = document.createElement("div");
+      cwdCol.className = "meta-col";
+      const cwdLbl = document.createElement("span");
+      cwdLbl.className = "meta-label";
+      cwdLbl.textContent = d.cwdLabel;
+      const cwdVal = document.createElement("span");
+      cwdVal.className = "meta-value";
+      cwdVal.textContent = item.cwd ? `${item.root}/${item.cwd}` : item.root;
+      cwdCol.append(cwdLbl, cwdVal);
+
+      metaLeft.append(museCol, cwdCol);
+
+      const expiresAtMs = nowMs + Math.max(0, Number(item.expires_in_sec || 0)) * 1000;
+      const countdown = document.createElement("span");
+      countdown.className = "countdown-chip";
+      const countdownText = document.createElement("span");
+      countdownText.dataset.expiresAt = String(expiresAtMs);
+      countdownText.dataset.prefix = d.expiresIn;
+      countdownText.textContent = `${d.expiresIn} ${formatDuration(expiresAtMs - nowMs, false)}`;
+      countdown.append(createClockIcon(), countdownText);
+
+      metaRow.append(metaLeft, countdown);
+      card.append(metaRow);
+
+      const cmdBlock = document.createElement("div");
+      cmdBlock.className = "approval-cmd-block";
+
+      const cmdGroup = document.createElement("div");
+      cmdGroup.className = "approval-cmd-group";
+      const goalLbl = document.createElement("span");
+      goalLbl.className = "meta-label";
+      goalLbl.textContent = `${d.taskGoalLabel} · ${item.title}`;
+
+      const goalBox = document.createElement("div");
+      goalBox.className = "cmd-box";
+      const goalText = document.createElement("pre");
+      goalText.className = "cmd-text";
+      goalText.textContent = item.goal;
+      goalBox.append(goalText);
+      cmdGroup.append(goalLbl, goalBox);
+      cmdBlock.append(cmdGroup);
+
+      const tagsRow = document.createElement("div");
+      tagsRow.className = "approval-tags";
+
+      const wsPill = document.createElement("span");
+      wsPill.className = "pill pill-outline";
+      wsPill.textContent =
+        item.workspace_mode === "managed_worktree"
+          ? d.taskWorkspaceCopy
+          : item.workspace_mode === "external_worktree"
+            ? d.taskWorkspaceExternal
+            : d.taskWorkspaceInplace;
+      tagsRow.append(wsPill);
+
+      if (item.require_plan_review) {
+        const planPill = document.createElement("span");
+        planPill.className = "pill pill-risk-medium";
+        planPill.textContent = d.taskPlanFirst;
+        tagsRow.append(planPill);
+      }
+
+      const critPill = document.createElement("span");
+      critPill.className = "pill pill-outline";
+      critPill.textContent = d.taskCriteriaCount.replace("{0}", String(item.acceptance_count || 0));
+      tagsRow.append(critPill);
+
+      const boundPill = document.createElement("span");
+      boundPill.className = "pill pill-outline";
+      boundPill.textContent = d.taskBoundaryCount.replace("{0}", String(item.out_of_scope_count || 0));
+      tagsRow.append(boundPill);
+
+      cmdBlock.append(tagsRow);
+      card.append(cmdBlock);
+
+      const needsPin = Boolean(appState && appState.has_pin);
+      let pinInput = null;
+      if (needsPin) {
+        const pinRow = document.createElement("div");
+        pinRow.className = "approval-pin-row";
+        pinInput = document.createElement("input");
+        pinInput.type = "password";
+        pinInput.className = "input";
+        pinInput.placeholder = d.pinPlaceholder;
+        pinInput.autocomplete = "off";
+        pinInput.dataset.taskPinId = item.task_id;
+        if (preservedPins.has(item.task_id)) {
+          pinInput.value = preservedPins.get(item.task_id);
+        }
+        pinRow.append(pinInput);
+        card.append(pinRow);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "approval-actions";
+
+      const denyBtn = document.createElement("button");
+      denyBtn.type = "button";
+      denyBtn.className = "btn btn-outline";
+      denyBtn.textContent = d.btnDeny;
+      denyBtn.addEventListener("click", () => handleDecideTask(item.task_id, "deny", null, card, isReverseHandoff));
+      actions.append(denyBtn);
+
+      const approveBtn = document.createElement("button");
+      approveBtn.type = "button";
+      approveBtn.className = "btn btn-primary";
+      approveBtn.textContent = isReverseHandoff ? d.taskBtnApproveSend : d.taskBtnApprove;
+      approveBtn.addEventListener("click", () =>
+        handleDecideTask(item.task_id, "approve", pinInput ? pinInput.value : null, card, isReverseHandoff)
+      );
+      actions.append(approveBtn);
+
+      card.append(actions);
+      container.append(card);
+      if (pinInput && focusedTaskPinId === item.task_id) {
+        pinInput.focus();
+      }
+    }
+  }
+
   function renderPending() {
     const d = t();
     const list = (appState && appState.pending_approvals) || [];
     $("pending-title").textContent = `${d.pendingTitle}（${list.length}）`;
 
     const container = $("pending-list");
+    const preservedPins = new Map();
+    let focusedPinId = null;
+    container.querySelectorAll("input[data-approval-pin-id]").forEach((input) => {
+      const aid = input.dataset.approvalPinId;
+      if (aid && input.value) preservedPins.set(aid, input.value);
+      if (aid && document.activeElement === input) focusedPinId = aid;
+    });
     container.textContent = "";
     if (list.length === 0) {
       const empty = document.createElement("div");
@@ -1346,6 +1738,10 @@
         pinInput.className = "input";
         pinInput.placeholder = d.pinPlaceholder;
         pinInput.autocomplete = "off";
+        pinInput.dataset.approvalPinId = item.id;
+        if (preservedPins.has(item.id)) {
+          pinInput.value = preservedPins.get(item.id);
+        }
         pinRow.append(pinInput);
         card.append(pinRow);
       }
@@ -1383,6 +1779,9 @@
 
       card.append(actions);
       container.append(card);
+      if (pinInput && focusedPinId === item.id) {
+        pinInput.focus();
+      }
     }
   }
 
@@ -1782,7 +2181,8 @@
         if (timedWasOpen) showToast(t().tmGrantChanged);
         captureRevision = 0;
         session++;
-        knownPendingIds.clear();
+        knownPendingIds.clear(); knownTaskPendingIds.clear();
+        clearDismissedHandoffNotices(true);
       } else if (
         next.seq < currentSeq
         || (next.seq === currentSeq && nextRevision < captureRevision)
@@ -1812,7 +2212,8 @@
       currentSeq = 0;
       recentPage = 1;
       sessionsPage = 1;
-      knownPendingIds.clear();
+      knownPendingIds.clear(); knownTaskPendingIds.clear();
+      clearDismissedHandoffNotices(true);
       stopPolling();
       closeTimedModal();
       setConnBadge("offline");
@@ -1825,6 +2226,7 @@
       $("logout-btn").classList.add("hidden");
       $("notify-btn").classList.add("hidden");
       $("timed-banner").classList.add("hidden");
+      renderHandoffNotice();
       return;
     }
 
@@ -1845,6 +2247,21 @@
     }
     knownPendingIds = new Set(nextPending.map((i) => i.id));
 
+    const nextTaskPending = next.pending_task_approvals || [];
+    for (const item of nextTaskPending) {
+      if (!knownTaskPendingIds.has(item.task_id)) {
+        notifyNewTaskPending(item);
+      }
+    }
+    knownTaskPendingIds = new Set(nextTaskPending.map((i) => i.task_id));
+
+    const activeHandoffIds = new Set(
+      (next.awaiting_muse_handoffs || [])
+        .map((item) => item && item.task_id)
+        .filter(Boolean),
+    );
+    syncDismissedHandoffNotices(next, activeHandoffIds);
+
     $("pair-view").classList.add("hidden");
     $("console-view").classList.remove("hidden");
     $("device-rename-btn").textContent = `${t().controllerPrefix}${(next.device && next.device.label) || guessDeviceName()}`;
@@ -1853,6 +2270,8 @@
     $("notify-btn").classList.remove("hidden");
 
     renderBanner();
+    renderHandoffNotice();
+    renderPendingTasks();
     renderPending();
     renderTimedGrants();
     if (!$("timed-modal-backdrop").classList.contains("hidden")) updateModalCopy(true);
@@ -1873,6 +2292,181 @@
       showToast(t().toastApproved);
     } catch (err) {
       buttons.forEach((b) => (b.disabled = false));
+      if (err && err.data && err.data.state) {
+        applyState(err.data.state);
+      }
+      showToast(errorMessage(err.code));
+    }
+  }
+
+  function formatShortCode(code) {
+    const trimmed = typeof code === "string" ? code.trim() : "";
+    if (!trimmed) return "";
+    const legacy = /^T-(\d+)$/i.exec(trimmed);
+    if (legacy) return `#${legacy[1]}`;
+    return trimmed;
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-9999px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    try {
+      ta.focus();
+      ta.select();
+      if (!document.execCommand("copy")) {
+        throw new Error("execCommand copy failed");
+      }
+    } finally {
+      ta.remove();
+    }
+  }
+
+  function noticeTextFor(item) {
+    const shortCode = formatShortCode(item.short_code);
+    const codeSegment = shortCode ? ` ${shortCode}` : "";
+    const rawTitle = typeof item.title === "string" ? item.title.replace(/\s+/g, " ").trim() : "";
+    const title = rawTitle || item.task_id;
+    return t().handoffNoticeText.replace(/\{([012])\}/g, (_, k) => {
+      if (k === "0") return title;
+      if (k === "1") return item.task_id;
+      return codeSegment;
+    });
+  }
+
+  function renderHandoffNotice() {
+    const section = $("handoff-notice");
+    const container = $("handoff-notice-list");
+    if (!section || !container) return;
+    const list = ((appState && appState.awaiting_muse_handoffs) || []).filter(
+      (item) => item && item.task_id && !dismissedHandoffNotices.has(item.task_id),
+    );
+    if (list.length === 0) {
+      if (lastHandoffNoticeSig !== "" || container.childNodes.length > 0) {
+        container.textContent = "";
+      }
+      lastHandoffNoticeSig = "";
+      section.classList.add("hidden");
+      return;
+    }
+    const sig = JSON.stringify([
+      lang,
+      list.map((item) => [
+        item.task_id,
+        item.title || "",
+        formatShortCode(item.short_code),
+        item.token_label || (item.to && item.to.label) || "Muse",
+      ]),
+    ]);
+    if (sig === lastHandoffNoticeSig && !section.classList.contains("hidden")) {
+      return;
+    }
+    lastHandoffNoticeSig = sig;
+    container.textContent = "";
+    const d = t();
+    $("handoff-notice-title").textContent = d.handoffNoticeTitle;
+    $("handoff-notice-sub").textContent = d.handoffNoticeSub;
+    for (const item of list) {
+      const text = noticeTextFor(item);
+      const row = document.createElement("div");
+      row.className = "handoff-notice-item";
+
+      const head = document.createElement("div");
+      head.className = "handoff-notice-head";
+      const meta = document.createElement("div");
+      meta.className = "handoff-notice-meta";
+      const targetLabel = item.token_label || (item.to && item.to.label) || "Muse";
+      const targetBadge = document.createElement("span");
+      targetBadge.className = "pill handoff-notice-target";
+      targetBadge.textContent = targetLabel;
+      meta.append(targetBadge);
+
+      const shortCode = formatShortCode(item.short_code);
+      if (shortCode) {
+        const codeBadge = document.createElement("span");
+        codeBadge.className = "pill handoff-notice-code";
+        codeBadge.textContent = shortCode;
+        meta.append(codeBadge);
+      }
+
+      const dismiss = document.createElement("button");
+      dismiss.type = "button";
+      dismiss.className = "btn btn-ghost btn-sm";
+      dismiss.textContent = d.handoffNoticeDismiss;
+      dismiss.addEventListener("click", () => {
+        dismissedHandoffNotices.add(item.task_id);
+        saveDismissedHandoffNotices();
+        renderHandoffNotice();
+      });
+      head.append(meta, dismiss);
+
+      const box = document.createElement("div");
+      box.className = "cmd-box";
+      const pre = document.createElement("pre");
+      pre.className = "cmd-text handoff-notice-text";
+      pre.textContent = text;
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "icon-btn";
+      copyBtn.title = d.handoffNoticeCopy;
+      copyBtn.setAttribute("aria-label", d.handoffNoticeCopy);
+      copyBtn.append(createCopyIcon());
+      let copyResetTimer = null;
+      copyBtn.addEventListener("click", async () => {
+        const copySession = session;
+        try {
+          await copyTextToClipboard(text);
+          if (session !== copySession) return;
+          copyBtn.textContent = "";
+          copyBtn.append(createCheckIcon());
+          showToast(t().handoffNoticeCopied);
+          if (copyResetTimer !== null) clearTimeout(copyResetTimer);
+          copyResetTimer = setTimeout(() => {
+            copyResetTimer = null;
+            copyBtn.textContent = "";
+            copyBtn.append(createCopyIcon());
+          }, 1800);
+        } catch (_) {
+          if (session !== copySession) return;
+          showToast(t().copyFailed);
+        }
+      });
+      box.append(pre, copyBtn);
+      row.append(head, box);
+      container.append(row);
+    }
+    section.classList.remove("hidden");
+  }
+
+  async function handleDecideTask(taskId, decision, pin, cardEl, isReverse) {
+    const buttons = cardEl.querySelectorAll("button");
+    buttons.forEach((b) => (b.disabled = true));
+    try {
+      const res = await apiPost(`/approval/api/task-approvals/${encodeURIComponent(taskId)}/decide`, {
+        decision,
+        pin: pin || undefined,
+      });
+      if (res.state) applyState(res.state);
+      showToast(
+        decision === "approve"
+          ? isReverse
+            ? t().taskToastApprovedSend
+            : t().taskToastApproved
+          : t().taskToastDenied,
+      );
+    } catch (err) {
+      buttons.forEach((b) => (b.disabled = false));
+      if (err && err.data && err.data.state) {
+        applyState(err.data.state);
+      }
       showToast(errorMessage(err.code));
     }
   }
