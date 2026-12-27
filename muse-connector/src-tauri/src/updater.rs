@@ -23,10 +23,13 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_updater::{Error as UpdaterError, Update, UpdaterExt};
 
 pub const RELEASES_PAGE_URL: &str = "https://github.com/Aenvo/MuseLink/releases/latest";
+/// 本 fork 已去掉更新提醒：不后台检查、不弹窗/通知、不应用内安装上游新版，
+/// 避免上游版本覆盖 full_access 等 fork 功能。更新日志只展示随包内置版本。
+/// 上游 updater 代码保留不删，方便日后同步时对照；所有入口在此闸口关闭。
+pub const UPDATE_REMINDERS_ENABLED: bool = false;
 const DEFAULT_MANIFEST_URL: &str =
     "https://github.com/Aenvo/MuseLink/releases/latest/download/latest.json";
 const CHANGELOG_RAW_ZH_URL: &str =
@@ -211,7 +214,7 @@ fn has_nsis_uninstaller(install_dir: &Path) -> bool {
 }
 
 pub fn is_configured() -> bool {
-    true
+    UPDATE_REMINDERS_ENABLED
 }
 
 pub fn debug_auto_check_enabled() -> bool {
@@ -390,6 +393,10 @@ pub async fn fetch_remote_changelog(
     language: Language,
     runtime: State<'_, UpdaterRuntime>,
 ) -> Result<ChangelogResponse, String> {
+    if !UPDATE_REMINDERS_ENABLED {
+        // 不再向 GitHub 同步上游更新日志，只展示随包内置版本，避免变相提醒新版。
+        return Ok(get_bundled_changelog(language, runtime));
+    }
     let (key, _, raw_url, web_url) = changelog_urls(language);
     let _ = rustls::crypto::ring::default_provider().install_default();
     let client = reqwest::Client::builder()
@@ -815,16 +822,23 @@ fn send_update_notification(
     can_install_in_app: bool,
 ) {
     let (title, body) = update_notification_copy(language, version, can_install_in_app);
-    let _ = app
-        .notification()
-        .builder()
-        .id(UPDATE_NOTIFICATION_ID)
-        .title(title)
-        .body(body)
-        .show();
+    crate::notifications::send(
+        app,
+        crate::notifications::NotificationPayload {
+            id: UPDATE_NOTIFICATION_ID,
+            title,
+            body,
+            avatar: crate::notifications::NotificationAvatar::MuseLink,
+            long_duration: false,
+            action: crate::notifications::NotificationAction::OpenUpdatePrompt,
+        },
+    );
 }
 
 pub fn open_update_prompt(app: &AppHandle) {
+    if !UPDATE_REMINDERS_ENABLED {
+        return;
+    }
     if let Some(runtime) = app.try_state::<UpdaterRuntime>() {
         runtime.pending_open_prompt.store(true, Ordering::SeqCst);
     }
@@ -836,6 +850,9 @@ pub fn open_update_prompt(app: &AppHandle) {
 }
 
 pub fn spawn_background_checker(app: AppHandle, state: Arc<ServiceController>) {
+    if !UPDATE_REMINDERS_ENABLED {
+        return;
+    }
     if state.profile.is_development() && !debug_auto_check_enabled() {
         return;
     }
@@ -1015,6 +1032,12 @@ pub fn get_update_state(
     consume_prompt: Option<bool>,
     runtime: State<'_, UpdaterRuntime>,
 ) -> UpdateStateSnapshot {
+    if !UPDATE_REMINDERS_ENABLED {
+        return UpdateStateSnapshot {
+            result: None,
+            open_prompt: false,
+        };
+    }
     let open_prompt = if consume_prompt == Some(true) {
         runtime.pending_open_prompt.swap(false, Ordering::SeqCst)
     } else {
@@ -1032,6 +1055,21 @@ pub async fn check_updates(
     state: State<'_, Arc<ServiceController>>,
     runtime: State<'_, UpdaterRuntime>,
 ) -> Result<UpdateCheckResult, String> {
+    if !UPDATE_REMINDERS_ENABLED {
+        // 不联网检查，直接按无更新返回，前端也不会再展示检查入口。
+        return Ok(UpdateCheckResult {
+            configured: false,
+            available: false,
+            current_version: app.package_info().version.to_string(),
+            version: None,
+            notes: None,
+            date: None,
+            can_install_in_app: false,
+            install_kind: install_kind(&state.profile).as_str().into(),
+            releases_url: RELEASES_PAGE_URL.into(),
+            message: None,
+        });
+    }
     run_update_check(&app, state.inner(), runtime.inner(), false).await
 }
 
@@ -1041,6 +1079,14 @@ pub async fn install_update(
     state: State<'_, Arc<ServiceController>>,
     runtime: State<'_, UpdaterRuntime>,
 ) -> Result<(), String> {
+    if !UPDATE_REMINDERS_ENABLED {
+        return Err(crate::profile::msg(
+            "本版本已关闭应用内更新",
+            "In-app updates are disabled in this build",
+            "このビルドではアプリ内更新が無効です",
+            "이 빌드에서는 앱 내 업데이트가 비활성화되어 있습니다",
+        ));
+    }
     if !debug_install_qa_enabled() {
         state.profile.require_production()?;
     }
