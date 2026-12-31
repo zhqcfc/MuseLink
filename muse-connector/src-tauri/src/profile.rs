@@ -452,6 +452,14 @@ pub struct SearchBackendSettings {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DesktopState {
+    #[serde(default)]
+    pub enqueue_hooks: crate::core::enqueue_hooks::EnqueueHooksConfig,
+    #[serde(default)]
+    pub health_poll_interval_sec: Option<u64>,
+    #[serde(default)]
+    pub exposed_custom_mcp_workers: std::collections::BTreeSet<String>,
+    #[serde(default)]
+    pub scheduled_grants_min_revision: u64,
     pub schema_version: u32,
     pub desired_enabled: bool,
     pub provider: ProviderSettings,
@@ -460,8 +468,6 @@ pub struct DesktopState {
     pub start_minimized: bool,
     #[serde(default = "default_true")]
     pub close_to_tray: bool,
-    #[serde(default = "default_true")]
-    pub update_notifications_enabled: bool,
     #[serde(default = "default_true")]
     pub task_notifications_enabled: bool,
     #[serde(default = "default_language")]
@@ -504,7 +510,16 @@ pub struct DesktopState {
     #[serde(default)]
     pub search_backend: SearchBackendSettings,
 }
+pub const DEFAULT_HEALTH_POLL_INTERVAL_SEC: u64 = 15;
+pub const ALLOWED_HEALTH_POLL_INTERVALS: &[u64] = &[15, 30, 60, 120];
+
 impl DesktopState {
+    pub fn effective_health_poll_interval_sec(&self) -> u64 {
+        self.health_poll_interval_sec
+            .unwrap_or(DEFAULT_HEALTH_POLL_INTERVAL_SEC)
+            .clamp(15, 120)
+    }
+
     pub(crate) fn effective_allowed_auto_tools(
         &self,
     ) -> std::collections::BTreeSet<crate::core::cli_runner::LocalCliTool> {
@@ -522,13 +537,16 @@ impl DesktopState {
 impl Default for DesktopState {
     fn default() -> Self {
         Self {
+            enqueue_hooks: Default::default(),
+            health_poll_interval_sec: None,
+            exposed_custom_mcp_workers: Default::default(),
+            scheduled_grants_min_revision: 0,
             schema_version: 1,
             desired_enabled: false,
             provider: ProviderSettings::default(),
             saved_cloudflare: None,
             start_minimized: false,
             close_to_tray: true,
-            update_notifications_enabled: true,
             task_notifications_enabled: true,
             language: default_language(),
             device_name: String::new(),
@@ -1173,7 +1191,7 @@ mod tests {
             let mut in_tests = false;
             let mut depth = 0i32;
             for (n, line) in text.lines().enumerate() {
-                if line.contains("mod tests {") || line.contains("mod updater_tests {") {
+                if line.contains("mod tests {") || line.contains("mod export_tests {") {
                     in_tests = true;
                 }
                 if in_tests {
@@ -1339,7 +1357,6 @@ mod tests {
         );
         assert!(!DesktopState::default().start_minimized);
         assert!(DesktopState::default().close_to_tray);
-        assert!(DesktopState::default().update_notifications_enabled);
         assert!(DesktopState::default().task_notifications_enabled);
         std::fs::write(
             profile.state_path(),
@@ -1348,7 +1365,6 @@ mod tests {
         .unwrap();
         let legacy = profile.load_desktop().unwrap();
         assert!(!legacy.close_to_tray);
-        assert!(legacy.update_notifications_enabled);
         assert!(legacy.task_notifications_enabled);
         assert_eq!(legacy.provider.kind, ProviderKind::Tailscale);
         std::fs::write(

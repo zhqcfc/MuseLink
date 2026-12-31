@@ -3,7 +3,6 @@ use crate::{
     Services,
     profile::Language,
     tunnel::{Health, TunnelStatus},
-    updater::UpdaterRuntime,
 };
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -12,7 +11,6 @@ use tauri::{AppHandle, Emitter, Manager};
 struct TrayItems {
     toggle: MenuItem<tauri::Wry>,
     status: MenuItem<tauri::Wry>,
-    update: MenuItem<tauri::Wry>,
     show: MenuItem<tauri::Wry>,
     quit: MenuItem<tauri::Wry>,
     cache: Mutex<TrayRenderCache>,
@@ -22,48 +20,40 @@ struct TrayItems {
 struct TrayRenderState {
     tooltip: String,
     status_text: String,
-    update_text: Option<String>,
     toggle_text: &'static str,
     toggle_enabled: bool,
     show_text: &'static str,
     quit_text: &'static str,
-    show_update_item: bool,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 struct TrayRenderCache {
     tooltip: Option<String>,
     status_text: Option<String>,
-    update_text: Option<String>,
     toggle_text: Option<&'static str>,
     toggle_enabled: Option<bool>,
     show_text: Option<&'static str>,
     quit_text: Option<&'static str>,
-    has_update_item: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 struct TrayRenderDiff {
     tooltip: bool,
     status_text: bool,
-    update_text: bool,
     toggle_text: bool,
     toggle_enabled: bool,
     show_text: bool,
     quit_text: bool,
-    menu_structure: bool,
 }
 
 impl TrayRenderDiff {
     fn is_empty(self) -> bool {
         !(self.tooltip
             || self.status_text
-            || self.update_text
             || self.toggle_text
             || self.toggle_enabled
             || self.show_text
-            || self.quit_text
-            || self.menu_structure)
+            || self.quit_text)
     }
 }
 
@@ -71,12 +61,10 @@ impl TrayRenderDiff {
 struct TrayApplyResult {
     tooltip: bool,
     status_text: bool,
-    update_text: bool,
     toggle_text: bool,
     toggle_enabled: bool,
     show_text: bool,
     quit_text: bool,
-    menu_structure: bool,
 }
 
 impl TrayRenderCache {
@@ -84,12 +72,10 @@ impl TrayRenderCache {
         TrayRenderDiff {
             tooltip: self.tooltip.as_deref() != Some(next.tooltip.as_str()),
             status_text: self.status_text.as_deref() != Some(next.status_text.as_str()),
-            update_text: next.update_text.is_some() && self.update_text != next.update_text,
             toggle_text: self.toggle_text != Some(next.toggle_text),
             toggle_enabled: self.toggle_enabled != Some(next.toggle_enabled),
             show_text: self.show_text != Some(next.show_text),
             quit_text: self.quit_text != Some(next.quit_text),
-            menu_structure: self.has_update_item != next.show_update_item,
         }
     }
 
@@ -104,9 +90,6 @@ impl TrayRenderCache {
         if applied.status_text {
             self.status_text = Some(next.status_text.clone());
         }
-        if applied.update_text {
-            self.update_text = next.update_text.clone();
-        }
         if applied.toggle_text {
             self.toggle_text = Some(next.toggle_text);
         }
@@ -119,15 +102,11 @@ impl TrayRenderCache {
         if applied.quit_text {
             self.quit_text = Some(next.quit_text);
         }
-        if applied.menu_structure {
-            self.has_update_item = next.show_update_item;
-        }
     }
 }
 
 pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let status = MenuItem::with_id(app, "status", "", false, None::<&str>)?;
-    let update = MenuItem::with_id(app, "update", "", true, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "toggle", "", true, None::<&str>)?;
     let show = MenuItem::with_id(app, "show", "", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
@@ -136,7 +115,6 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     app.manage(TrayItems {
         toggle,
         status,
-        update,
         show,
         quit,
         cache: Mutex::new(TrayRenderCache::default()),
@@ -147,7 +125,6 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => show_main(app),
-            "update" => crate::updater::open_update_prompt(app),
             "quit" => app.exit(0),
             "toggle" => {
                 let state = app.state::<Services>().inner().clone();
@@ -196,20 +173,9 @@ pub fn refresh(app: &AppHandle) {
         refresh_inner(&handle);
     });
 }
-fn update_menu_label(language: Language, version: &str) -> String {
-    crate::profile::msgf_for(
-        language,
-        "发现新版本 v{}",
-        "New version v{}",
-        "新しいバージョン v{}",
-        "새 버전 v{}",
-        &[&version],
-    )
-}
 fn build_render_state(
     language: Language,
     status: &TunnelStatus,
-    available_version: Option<&str>,
     pending_approvals: usize,
     task_counts: (usize, usize),
     has_pending_switch: bool,
@@ -218,10 +184,6 @@ fn build_render_state(
 ) -> TrayRenderState {
     let health = health_label(&status.health, language);
     let mut tooltip = format!("{} · {health}", language.product_name());
-    if let Some(version) = available_version {
-        tooltip.push('\n');
-        tooltip.push_str(&update_menu_label(language, version));
-    }
     if pending_approvals > 0 {
         tooltip.push('\n');
         tooltip.push_str(&crate::profile::msgf_for(
@@ -318,7 +280,6 @@ fn build_render_state(
         "상태: {}",
         &[&health],
     );
-    let update_text = available_version.map(|version| update_menu_label(language, version));
     let toggle_text = if status.enabled {
         language.text(
             "暂停连接",
@@ -340,21 +301,16 @@ fn build_render_state(
     TrayRenderState {
         tooltip,
         status_text,
-        update_text,
         toggle_text,
         toggle_enabled,
         show_text,
         quit_text,
-        show_update_item: available_version.is_some(),
     }
 }
 fn compute_render_state(app: &AppHandle) -> Option<TrayRenderState> {
     let state = app.try_state::<Services>()?;
     let language = state.desktop_state().language;
     let status = state.status();
-    let available_version = app
-        .try_state::<UpdaterRuntime>()
-        .and_then(|runtime| runtime.available_version());
     let pending = state.pending_approval_count();
     let task_counts = state.agent_tasks().attention_counts();
     let has_switch = state.has_pending_connection_switch();
@@ -362,7 +318,6 @@ fn compute_render_state(app: &AppHandle) -> Option<TrayRenderState> {
     Some(build_render_state(
         language,
         &status,
-        available_version.as_deref(),
         pending,
         task_counts,
         has_switch,
@@ -396,11 +351,6 @@ fn refresh_inner(app: &AppHandle) {
     if diff.status_text {
         applied.status_text = items.status.set_text(&next.status_text).is_ok();
     }
-    if diff.update_text
-        && let Some(text) = next.update_text.as_deref()
-    {
-        applied.update_text = items.update.set_text(text).is_ok();
-    }
     if diff.toggle_text {
         applied.toggle_text = items.toggle.set_text(next.toggle_text).is_ok();
     }
@@ -412,32 +362,6 @@ fn refresh_inner(app: &AppHandle) {
     }
     if diff.quit_text {
         applied.quit_text = items.quit.set_text(next.quit_text).is_ok();
-    }
-    if diff.menu_structure
-        && let Some(tray) = tray.as_ref()
-        && let Ok(sep) = PredefinedMenuItem::separator(app)
-    {
-        let menu = if next.show_update_item {
-            Menu::with_items(
-                app,
-                &[
-                    &items.status,
-                    &items.update,
-                    &items.toggle,
-                    &items.show,
-                    &sep,
-                    &items.quit,
-                ],
-            )
-        } else {
-            Menu::with_items(
-                app,
-                &[&items.status, &items.toggle, &items.show, &sep, &items.quit],
-            )
-        };
-        if let Ok(menu) = menu {
-            applied.menu_structure = tray.set_menu(Some(menu)).is_ok();
-        }
     }
     if let Ok(mut cache) = items.cache.lock() {
         cache.commit(&next, applied);
@@ -546,12 +470,10 @@ mod tests {
         TrayApplyResult {
             tooltip: diff.tooltip,
             status_text: diff.status_text,
-            update_text: diff.update_text,
             toggle_text: diff.toggle_text,
             toggle_enabled: diff.toggle_enabled,
             show_text: diff.show_text,
             quit_text: diff.quit_text,
-            menu_structure: diff.menu_structure,
         }
     }
 
@@ -561,7 +483,6 @@ mod tests {
         let first = build_render_state(
             Language::English,
             &sample_status(Health::Up, true, "Ready"),
-            None,
             0,
             (0, 0),
             false,
@@ -571,12 +492,10 @@ mod tests {
         let initial_diff = cache.diff(&first);
         assert!(initial_diff.tooltip);
         assert!(initial_diff.status_text);
-        assert!(!initial_diff.update_text);
         assert!(initial_diff.toggle_text);
         assert!(initial_diff.toggle_enabled);
         assert!(initial_diff.show_text);
         assert!(initial_diff.quit_text);
-        assert!(!initial_diff.menu_structure);
         cache.commit(&first, all_applied(initial_diff));
 
         let mut next_tick_status = sample_status(Health::Up, true, "Ready");
@@ -584,7 +503,6 @@ mod tests {
         let second = build_render_state(
             Language::English,
             &next_tick_status,
-            None,
             0,
             (0, 0),
             false,
@@ -593,99 +511,5 @@ mod tests {
         );
         assert!(cache.matches(&second));
         assert!(cache.diff(&second).is_empty());
-    }
-
-    #[test]
-    fn tray_cache_only_marks_changed_fields_and_retries_failed_apply() {
-        let mut cache = TrayRenderCache::default();
-        let baseline = build_render_state(
-            Language::Chinese,
-            &sample_status(Health::Up, true, "连接正常"),
-            None,
-            0,
-            (0, 0),
-            false,
-            0,
-            false,
-        );
-        let initial_diff = cache.diff(&baseline);
-        cache.commit(&baseline, all_applied(initial_diff));
-
-        let with_update = build_render_state(
-            Language::Chinese,
-            &sample_status(Health::Up, true, "连接正常"),
-            Some("0.6.7"),
-            1,
-            (1, 2),
-            false,
-            0,
-            false,
-        );
-        let diff = cache.diff(&with_update);
-        assert!(diff.tooltip);
-        assert!(!diff.status_text);
-        assert!(diff.update_text);
-        assert!(!diff.toggle_text);
-        assert!(!diff.toggle_enabled);
-        assert!(!diff.show_text);
-        assert!(!diff.quit_text);
-        assert!(diff.menu_structure);
-
-        // Simulate tooltip failing while update text & menu structure succeed.
-        cache.commit(
-            &with_update,
-            TrayApplyResult {
-                tooltip: false,
-                update_text: true,
-                menu_structure: true,
-                ..TrayApplyResult::default()
-            },
-        );
-        let retry_diff = cache.diff(&with_update);
-        assert!(retry_diff.tooltip);
-        assert!(!retry_diff.update_text);
-        assert!(!retry_diff.menu_structure);
-
-        cache.commit(
-            &with_update,
-            TrayApplyResult {
-                tooltip: true,
-                ..TrayApplyResult::default()
-            },
-        );
-        assert!(cache.matches(&with_update));
-    }
-
-    #[test]
-    fn tray_cache_updates_only_menu_structure_when_update_clears() {
-        let mut cache = TrayRenderCache::default();
-        let with_update = build_render_state(
-            Language::English,
-            &sample_status(Health::Up, true, "Ready"),
-            Some("0.6.7"),
-            0,
-            (0, 0),
-            false,
-            0,
-            false,
-        );
-        let diff = cache.diff(&with_update);
-        cache.commit(&with_update, all_applied(diff));
-
-        let cleared = build_render_state(
-            Language::English,
-            &sample_status(Health::Up, true, "Ready"),
-            None,
-            0,
-            (0, 0),
-            false,
-            0,
-            false,
-        );
-        let clear_diff = cache.diff(&cleared);
-        assert!(clear_diff.tooltip);
-        assert!(!clear_diff.update_text);
-        assert!(clear_diff.menu_structure);
-        assert!(!clear_diff.status_text);
     }
 }
