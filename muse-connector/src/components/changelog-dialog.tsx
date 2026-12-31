@@ -1,21 +1,18 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ChevronDown, ChevronUp, ExternalLink, RefreshCw, X } from "lucide-react";
+import { ChevronDown, ChevronUp, ExternalLink, X } from "lucide-react";
 import { useLanguage, type Language } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Spinner } from "@/components/ui/spinner";
 import { AppTooltip } from "@/components/ui/tooltip";
 
 interface ChangelogResponse {
@@ -59,7 +56,6 @@ interface TimelineRow {
 const PAGE_SIZE = 6;
 const LOAD_MORE_MARGIN_PX = 220;
 const SCROLL_SPY_OFFSET_PX = 80;
-const SEEN_LATEST_STORAGE_KEY = "muselink.changelog.seenLatestVersions";
 
 const fallbackRemoteUrls = {
   "zh-CN": "https://github.com/Aenvo/MuseLink/blob/main/CHANGELOG.md",
@@ -106,34 +102,8 @@ const categoryStyles: Record<
   },
 };
 
-function readSeenLatestVersions(): Set<string> {
-  try {
-    const raw = window.localStorage.getItem(SEEN_LATEST_STORAGE_KEY);
-    if (!raw) return new Set();
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return new Set();
-    return new Set(parsed.filter((item): item is string => typeof item === "string" && item.length > 0));
-  } catch {
-    return new Set();
-  }
-}
-
-function writeSeenLatestVersions(versions: Set<string>) {
-  try {
-    const trimmed = Array.from(versions).slice(-20);
-    window.localStorage.setItem(SEEN_LATEST_STORAGE_KEY, JSON.stringify(trimmed));
-  } catch {
-    // Ignore storage quota / privacy mode errors.
-  }
-}
-
 function normalizeVersion(version: string) {
   return version.trim().replace(/^v/i, "");
-}
-
-function formatVersionHeading(version: string) {
-  const clean = normalizeVersion(version);
-  return clean ? `v${clean}` : version;
 }
 
 function formatIsoDate(value?: string | null) {
@@ -287,35 +257,6 @@ function parseChangelogMarkdown(markdown: string): ReleaseNode[] {
   return releases;
 }
 
-function buildFallbackReleaseNode(
-  version: string,
-  date: string | null | undefined,
-  notes: string | null | undefined,
-): ReleaseNode {
-  const formattedVersion = formatVersionHeading(version);
-  const formattedDate = formatIsoDate(date);
-  if (notes && notes.trim()) {
-    const parsed = parseChangelogMarkdown(notes);
-    if (parsed.length > 0) {
-      return {
-        version: formattedVersion,
-        date: parsed[0].date ?? formattedDate,
-        sections: parsed[0].sections,
-      };
-    }
-    return {
-      version: formattedVersion,
-      date: formattedDate,
-      sections: parseSectionsFromLines(notes.replace(/\r\n/g, "\n").split("\n")),
-    };
-  }
-  return {
-    version: formattedVersion,
-    date: formattedDate,
-    sections: [],
-  };
-}
-
 function renderInline(text: string, onOpenLink: (url: string) => void): ReactNode[] {
   const nodes: ReactNode[] = [];
   const tokenRegex = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\))/g;
@@ -383,40 +324,21 @@ export default function ChangelogDialog({
   mode,
   onOpenChange,
   currentVersion,
-  latestVersion,
-  releaseNotes,
-  releaseDate,
-  canInstallInApp,
-  installing,
-  onTriggerUpdate,
-  onOpenReleases,
   onError,
 }: {
   open: boolean;
   mode: "all" | "release";
   onOpenChange: (open: boolean) => void;
   currentVersion: string;
-  latestVersion?: string | null;
-  releaseNotes?: string | null;
-  releaseDate?: string | null;
-  canInstallInApp?: boolean;
-  installing?: boolean;
-  onTriggerUpdate?: () => void;
-  onOpenReleases?: () => void;
   onError: (message: string) => void;
 }) {
   const { language, t } = useLanguage();
   const [markdown, setMarkdown] = useState("");
   const [remoteUrl, setRemoteUrl] = useState<string>(fallbackRemoteUrls[language]);
-  const [syncing, setSyncing] = useState(false);
-  const [offlineFallback, setOfflineFallback] = useState(false);
   const [expandedVersions, setExpandedVersions] = useState<Record<string, boolean>>({});
   const [loadedCount, setLoadedCount] = useState(PAGE_SIZE);
   const [activeVersion, setActiveVersion] = useState<string | null>(null);
   const [pendingJumpVersion, setPendingJumpVersion] = useState<string | null>(null);
-  const [seenLatestVersions, setSeenLatestVersions] = useState<Set<string>>(() =>
-    typeof window !== "undefined" ? readSeenLatestVersions() : new Set(),
-  );
 
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
   const sidebarScrollRef = useRef<HTMLDivElement | null>(null);
@@ -428,25 +350,10 @@ export default function ChangelogDialog({
   const syncGenRef = useRef(0);
 
   const normalizedCurrentVersion = normalizeVersion(currentVersion);
-  const normalizedLatestVersion = latestVersion ? normalizeVersion(latestVersion) : null;
-  const hasNewerVersion = Boolean(
-    normalizedLatestVersion && normalizedLatestVersion !== normalizedCurrentVersion,
-  );
-
-  const markLatestSeen = useCallback((normalizedVer: string) => {
-    setSeenLatestVersions((prev) => {
-      if (prev.has(normalizedVer)) return prev;
-      const next = new Set(prev);
-      next.add(normalizedVer);
-      writeSeenLatestVersions(next);
-      return next;
-    });
-  }, []);
 
   useEffect(() => {
     if (!open) {
       syncGenRef.current += 1;
-      setSyncing(false);
       setExpandedVersions({});
       setLoadedCount(PAGE_SIZE);
       setActiveVersion(null);
@@ -456,45 +363,16 @@ export default function ChangelogDialog({
     }
   }, [open]);
 
-  const toggleReleaseDetails = useCallback(
-    (version: string) => {
-      const norm = normalizeVersion(version);
-      if (hasNewerVersion && normalizedLatestVersion && norm === normalizedLatestVersion) {
-        markLatestSeen(norm);
-      }
-      setExpandedVersions((prev) => ({ ...prev, [norm]: !prev[norm] }));
-    },
-    [hasNewerVersion, markLatestSeen, normalizedLatestVersion],
-  );
-
-  const syncRemote = useCallback(
-    async (requestGen?: number) => {
-      if (!isTauri()) return;
-      const gen = requestGen ?? ++syncGenRef.current;
-      setSyncing(true);
-      setOfflineFallback(false);
-      try {
-        const remote = await invoke<ChangelogResponse>("fetch_remote_changelog", { language });
-        if (gen !== syncGenRef.current) return;
-        setMarkdown(remote.markdown);
-        setRemoteUrl(remote.remote_url);
-        setOfflineFallback(false);
-      } catch {
-        if (gen !== syncGenRef.current) return;
-        setOfflineFallback(true);
-      } finally {
-        if (gen === syncGenRef.current) setSyncing(false);
-      }
-    },
-    [language],
-  );
+  const toggleReleaseDetails = useCallback((version: string) => {
+    const norm = normalizeVersion(version);
+    setExpandedVersions((prev) => ({ ...prev, [norm]: !prev[norm] }));
+  }, []);
 
   useEffect(() => {
     if (!open) return;
     const gen = ++syncGenRef.current;
     setRemoteUrl(fallbackRemoteUrls[language]);
     if (!isTauri()) return;
-
     void invoke<ChangelogResponse>("get_bundled_changelog", { language })
       .then((bundled) => {
         if (gen !== syncGenRef.current) return;
@@ -502,30 +380,16 @@ export default function ChangelogDialog({
         setRemoteUrl(bundled.remote_url);
       })
       .catch(() => undefined);
-
-    void syncRemote(gen);
     return () => {
       if (syncGenRef.current === gen) {
         syncGenRef.current += 1;
       }
     };
-  }, [open, language, syncRemote]);
+  }, [open, language]);
 
   const parsedReleases = useMemo(() => parseChangelogMarkdown(markdown), [markdown]);
 
-  const allReleases = useMemo(() => {
-    if (!hasNewerVersion || !latestVersion || !normalizedLatestVersion) {
-      return parsedReleases;
-    }
-    const alreadyPresent = parsedReleases.some(
-      (r) => normalizeVersion(r.version) === normalizedLatestVersion,
-    );
-    if (alreadyPresent) return parsedReleases;
-    return [
-      buildFallbackReleaseNode(latestVersion, releaseDate, releaseNotes),
-      ...parsedReleases,
-    ];
-  }, [hasNewerVersion, latestVersion, normalizedLatestVersion, parsedReleases, releaseDate, releaseNotes]);
+  const allReleases = parsedReleases;
 
   const monthGroups = useMemo<MonthGroup[]>(() => {
     const map = new Map<string, MonthGroup>();
@@ -546,14 +410,10 @@ export default function ChangelogDialog({
     return Array.from(map.values());
   }, [allReleases, language, t]);
 
-  const visibleReleases = useMemo(() => {
-    if (mode === "all") return allReleases.slice(0, loadedCount);
-    if (!latestVersion) return allReleases.slice(0, 1);
-    const target = normalizeVersion(latestVersion);
-    const matched = allReleases.find((r) => normalizeVersion(r.version) === target);
-    if (matched) return [matched];
-    return [buildFallbackReleaseNode(latestVersion, releaseDate, releaseNotes)];
-  }, [allReleases, latestVersion, loadedCount, mode, releaseDate, releaseNotes]);
+  const visibleReleases = useMemo(
+    () => (mode === "all" ? allReleases.slice(0, loadedCount) : allReleases.slice(0, 1)),
+    [allReleases, loadedCount, mode],
+  );
 
   const hasMore = mode === "all" && loadedCount < allReleases.length;
 
@@ -587,10 +447,6 @@ export default function ChangelogDialog({
   const handleSelectVersion = useCallback(
     (version: string) => {
       setActiveVersion(version);
-      const norm = normalizeVersion(version);
-      if (hasNewerVersion && normalizedLatestVersion && norm === normalizedLatestVersion) {
-        markLatestSeen(norm);
-      }
       const index = allReleases.findIndex((r) => r.version === version);
       if (index === -1) return;
       if (index >= loadedCount) {
@@ -603,14 +459,7 @@ export default function ChangelogDialog({
         setPendingJumpVersion(version);
       }
     },
-    [
-      allReleases,
-      hasNewerVersion,
-      loadedCount,
-      markLatestSeen,
-      normalizedLatestVersion,
-      scrollViewportToRelease,
-    ],
+    [allReleases, loadedCount, scrollViewportToRelease],
   );
 
   useEffect(() => {
@@ -661,27 +510,6 @@ export default function ChangelogDialog({
 
         const viewportRect = viewport.getBoundingClientRect();
 
-        if (
-          Date.now() >= ignoreScrollSpyUntilRef.current &&
-          hasNewerVersion &&
-          normalizedLatestVersion &&
-          !seenLatestVersions.has(normalizedLatestVersion) &&
-          viewport.scrollTop > 8
-        ) {
-          const latestRelease = visibleReleases.find(
-            (r) => normalizeVersion(r.version) === normalizedLatestVersion,
-          );
-          const latestEl = latestRelease ? sectionRefs.current[latestRelease.version] : null;
-          if (latestEl) {
-            const rect = latestEl.getBoundingClientRect();
-            const isVisibleInViewport =
-              rect.bottom > viewportRect.top + 16 && rect.top < viewportRect.bottom - 16;
-            if (isVisibleInViewport) {
-              markLatestSeen(normalizedLatestVersion);
-            }
-          }
-        }
-
         if (Date.now() < ignoreScrollSpyUntilRef.current) return;
         let nextActive = visibleReleases[0]?.version ?? null;
         const atBottom =
@@ -713,17 +541,7 @@ export default function ChangelogDialog({
       if (rafId) window.cancelAnimationFrame(rafId);
       viewport.removeEventListener("scroll", handleScroll);
     };
-  }, [
-    hasMore,
-    hasNewerVersion,
-    loadMore,
-    markLatestSeen,
-    mode,
-    normalizedLatestVersion,
-    open,
-    seenLatestVersions,
-    visibleReleases,
-  ]);
+  }, [hasMore, loadMore, mode, open, visibleReleases]);
 
   useEffect(() => {
     if (!open || mode !== "all" || !hasMore) return;
@@ -755,7 +573,6 @@ export default function ChangelogDialog({
     [onError, t],
   );
 
-  const showUpdateFooter = mode === "release" || hasNewerVersion;
   const badgeColClass =
     language === "ja"
       ? "sm:w-[96px]"
@@ -797,7 +614,6 @@ export default function ChangelogDialog({
                   <ExternalLink className="size-4" aria-hidden="true" />
                 </button>
               </AppTooltip>
-              {syncing ? <Spinner className="size-3.5 text-muted-foreground" aria-hidden="true" /> : null}
             </div>
             <DialogClose
               aria-label={t("关闭")}
@@ -806,19 +622,6 @@ export default function ChangelogDialog({
               <X className="size-4" aria-hidden="true" />
             </DialogClose>
           </div>
-          {!syncing && offlineFallback ? (
-            <p className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
-              <span>{t("暂未连接 GitHub，当前展示本地缓存内容")}</span>
-              <button
-                type="button"
-                className="inline-flex cursor-pointer items-center gap-1 text-foreground underline underline-offset-4 hover:opacity-85"
-                onClick={() => void syncRemote()}
-              >
-                <RefreshCw className="size-3" aria-hidden="true" />
-                {t("重试同步")}
-              </button>
-            </p>
-          ) : null}
         </DialogHeader>
 
         <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -842,12 +645,6 @@ export default function ChangelogDialog({
                           const norm = normalizeVersion(release.version);
                           const isActive = activeVersion === release.version;
                           const isCurrent = norm === normalizedCurrentVersion;
-                          const isUnreadLatest = Boolean(
-                            hasNewerVersion &&
-                              normalizedLatestVersion &&
-                              norm === normalizedLatestVersion &&
-                              !seenLatestVersions.has(norm),
-                          );
                           return (
                             <button
                               key={release.version}
@@ -869,14 +666,7 @@ export default function ChangelogDialog({
                               onClick={() => handleSelectVersion(release.version)}
                             >
                               <span className="truncate">{release.version}</span>
-                              {isUnreadLatest ? (
-                                <AppTooltip content={t("最新版本")}>
-                                  <span
-                                    className="size-1.5 shrink-0 rounded-full bg-status-success"
-                                    aria-label={t("最新版本")}
-                                  />
-                                </AppTooltip>
-                              ) : isCurrent ? (
+                              {isCurrent ? (
                                 <AppTooltip content={t("当前版本")}>
                                   <span
                                     className="size-1.5 shrink-0 rounded-full bg-muted-foreground"
@@ -942,13 +732,8 @@ export default function ChangelogDialog({
                         section.items.some((item) => item.children.length > 0),
                       );
                       const isExpanded = Boolean(expandedVersions[norm]);
-                      const isLatestUpdate = Boolean(
-                        hasNewerVersion &&
-                          normalizedLatestVersion &&
-                          norm === normalizedLatestVersion,
-                      );
                       const isCurrent =
-                        mode === "all" && !isLatestUpdate && norm === normalizedCurrentVersion;
+                        mode === "all" && norm === normalizedCurrentVersion;
                       const rows = flattenReleaseRows(release.sections);
 
                       return (
@@ -969,14 +754,7 @@ export default function ChangelogDialog({
                                 <h3 className="min-w-0 truncate text-base leading-6 font-bold text-foreground tabular-nums">
                                   {release.version}
                                 </h3>
-                                {isLatestUpdate ? (
-                                  <Badge
-                                    variant="outline"
-                                    className="border-status-success text-xs leading-4 font-medium text-status-success"
-                                  >
-                                    {t("最新版本")}
-                                  </Badge>
-                                ) : isCurrent ? (
+                                {isCurrent ? (
                                   <Badge
                                     variant="outline"
                                     className="text-xs leading-4 font-medium text-muted-foreground"
@@ -1168,34 +946,6 @@ export default function ChangelogDialog({
           </div>
         </div>
 
-        {showUpdateFooter ? (
-          <DialogFooter className="shrink-0 flex-row justify-end border-t border-border px-6 py-3.5">
-            {canInstallInApp ? (
-              <Button
-                variant="default"
-                size="sm"
-                disabled={installing}
-                onClick={() => {
-                  onOpenChange(false);
-                  onTriggerUpdate?.();
-                }}
-              >
-                {installing ? t("更新中…") : t("立即更新")}
-              </Button>
-            ) : (
-              <Button
-                variant="default"
-                size="sm"
-                onClick={() => {
-                  onOpenChange(false);
-                  onOpenReleases?.();
-                }}
-              >
-                {t("前往下载")}
-              </Button>
-            )}
-          </DialogFooter>
-        ) : null}
       </DialogContent>
     </Dialog>
   );
